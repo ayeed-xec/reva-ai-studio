@@ -6,7 +6,7 @@ import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
-import { boardKey, boardQuery, resumeJob, stopJob, type Job, type Window } from './api';
+import { boardKey, boardQuery, deleteJob, resumeJob, stopJob, type Job, type Window } from './api';
 import { JobTable } from './JobTable';
 import { span, WindowStatePill } from './labels';
 
@@ -71,12 +71,22 @@ export default function ExperimentsPage() {
       show(error.message, 'err');
     },
   });
+  const remove = useMutation({
+    mutationFn: (job: Job) => deleteJob(job.id),
+    onSuccess: async (_, job) => {
+      show(`${job.name} was removed from your list. Its checkpoints are still in its folder.`, 'ok');
+      await refresh();
+    },
+    onError: (error) => {
+      show(error.message, 'err');
+    },
+  });
 
   return (
     <>
       <PageHead
         title="Training jobs"
-        subtitle="Queue a training job and it starts when a GPU share is free. No booking needed; a stopped job continues from its last checkpoint."
+        subtitle="Queue a training job and it starts when a GPU share is free. It uses your GPU time but needs no booking; a stopped job continues from its last checkpoint."
         actions={
           <ButtonLink to="/experiments/new" variant="primary">
             Queue a training job
@@ -100,12 +110,15 @@ export default function ExperimentsPage() {
             ) : (
               <JobTable
                 jobs={jobs}
-                busy={stop.isPending || resume.isPending}
+                busy={stop.isPending || resume.isPending || remove.isPending}
                 onStop={(job) => {
                   stop.mutate(job);
                 }}
                 onResume={(job) => {
                   resume.mutate(job);
+                }}
+                onDelete={(job) => {
+                  remove.mutate(job);
                 }}
               />
             )}

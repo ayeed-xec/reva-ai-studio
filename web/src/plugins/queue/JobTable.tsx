@@ -8,6 +8,7 @@ interface JobTableProps {
   busy: boolean;
   onStop: (job: Job) => void;
   onResume: (job: Job) => void;
+  onDelete: (job: Job) => void;
 }
 
 function Progress({ job }: { job: Job }) {
@@ -25,7 +26,7 @@ function Progress({ job }: { job: Job }) {
   return <span className="text-muted">{job.outcome ?? '—'}</span>;
 }
 
-function Action({ job, busy, onStop, onResume }: { job: Job } & Omit<JobTableProps, 'jobs'>) {
+function Action({ job, busy, onStop, onResume, onDelete }: { job: Job } & Omit<JobTableProps, 'jobs'>) {
   if (job.state === 'waiting' || job.state === 'running') {
     return (
       <Button
@@ -39,23 +40,37 @@ function Action({ job, busy, onStop, onResume }: { job: Job } & Omit<JobTablePro
       </Button>
     );
   }
+  const remove = (
+    <Button
+      disabled={busy}
+      aria-label={`Delete ${job.name} from the list`}
+      onClick={() => {
+        onDelete(job);
+      }}
+    >
+      Delete
+    </Button>
+  );
   if (job.state === 'failed' || job.state === 'stopped') {
     return (
-      <Button
-        disabled={busy}
-        aria-label={`Resume ${job.name} from its last checkpoint`}
-        onClick={() => {
-          onResume(job);
-        }}
-      >
-        Resume
-      </Button>
+      <div className="flex gap-2">
+        <Button
+          disabled={busy}
+          aria-label={`Resume ${job.name} from its last checkpoint`}
+          onClick={() => {
+            onResume(job);
+          }}
+        >
+          Resume
+        </Button>
+        {remove}
+      </div>
     );
   }
-  return null;
+  return remove;
 }
 
-export function JobTable({ jobs, busy, onStop, onResume }: JobTableProps) {
+export function JobTable({ jobs, busy, onStop, onResume, onDelete }: JobTableProps) {
   return (
     <Table
       caption="Your training jobs"
@@ -68,7 +83,7 @@ export function JobTable({ jobs, busy, onStop, onResume }: JobTableProps) {
         { header: 'GPU shares', cell: (job) => `${String(job.gpu_shares)} × 48 GB` },
         {
           header: 'Action',
-          cell: (job) => <Action job={job} busy={busy} onStop={onStop} onResume={onResume} />,
+          cell: (job) => <Action job={job} busy={busy} onStop={onStop} onResume={onResume} onDelete={onDelete} />,
         },
       ]}
     />

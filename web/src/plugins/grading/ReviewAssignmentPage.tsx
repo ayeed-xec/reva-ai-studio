@@ -118,7 +118,7 @@ function NotSubmitted({ review, onExtend }: { review: GradingReview; onExtend: (
                     onExtend({ id, name });
                   }}
                 >
-                  Give extension<span className="sr-only"> to {name}</span>
+                  Give extension <span className="sr-only">to {name}</span>
                 </Button>
               ),
           },
@@ -255,7 +255,7 @@ function Review({ review }: { review: GradingReview }) {
                       setSelected(row.id);
                     }}
                   >
-                    Review<span className="sr-only"> {row.student_name}</span>
+                    Review <span className="sr-only">{row.student_name}</span>
                   </Button>
                   {canSeeVersions ? (
                     <ButtonLink to={`/notebooks/${assignment.lab_id}/students/${row.student_id}`}>
@@ -268,7 +268,7 @@ function Review({ review }: { review: GradingReview }) {
                         setExtendee({ id: row.student_id, name: row.student_name });
                       }}
                     >
-                      Give extension<span className="sr-only"> to {row.student_name}</span>
+                      Give extension <span className="sr-only">to {row.student_name}</span>
                     </Button>
                   ) : null}
                 </span>

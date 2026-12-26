@@ -16,7 +16,7 @@ use crate::domain::lifecycle::{self, BookingState, Event, Rejected, SHORTEST_OFF
 use crate::domain::names::{BookingId, Minutes, Pool, SliceId};
 use crate::domain::slot::TimeSlot;
 use crate::error::BookingError;
-use crate::grants::GrantError;
+use crate::grants::{GrantBalance, GrantError};
 use crate::lending::{self, Placement};
 use crate::sessions::{self, SessionTemplate};
 use crate::settle;
@@ -50,6 +50,7 @@ pub async fn book(
     starts_at: OffsetDateTime,
     now: OffsetDateTime,
 ) -> Result<Booking, BookingError> {
+    crate::reconcile::seed_slices(desk, db, now).await?;
     book_as(desk, db, holder, pool, starts_at, now, None).await
 }
 
@@ -342,7 +343,17 @@ pub(crate) async fn available(
     pool: Pool,
     now: OffsetDateTime,
 ) -> Result<Minutes, BookingError> {
-    let remaining = answer(desk.grants.remaining(holder, pool), GrantError::Unavailable).await?;
+    minutes_left(desk.grants.as_ref(), connection, holder, pool, now).await
+}
+
+pub async fn minutes_left(
+    grants: &dyn GrantBalance,
+    connection: &mut PgConnection,
+    holder: UserId,
+    pool: Pool,
+    now: OffsetDateTime,
+) -> Result<Minutes, BookingError> {
+    let remaining = answer(grants.remaining(holder, pool), GrantError::Unavailable).await?;
     let mine = store::holder_bookings(&mut *connection, holder, pool, now).await?;
     Ok(remaining.saturating_sub(committed(&mine)))
 }
@@ -417,7 +428,7 @@ async fn offer(
     Ok(())
 }
 
-fn require(available: Minutes, needed: Minutes) -> Result<(), BookingError> {
+pub(crate) fn require(available: Minutes, needed: Minutes) -> Result<(), BookingError> {
     if available >= needed {
         Ok(())
     } else {

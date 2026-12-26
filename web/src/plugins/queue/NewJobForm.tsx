@@ -26,6 +26,14 @@ function range(count: number) {
   return Array.from({ length: count }, (_, index) => String(index + 1));
 }
 
+function sharesAllowedNow(board: Board, now = Date.now()) {
+  const open = board.windows.filter(
+    (window) =>
+      window.state === 'approved' && Date.parse(window.starts_at) <= now && now < Date.parse(window.ends_at),
+  );
+  return Math.min(board.pool_shares, Math.max(1, ...open.map((window) => window.gpu_shares)));
+}
+
 export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormProps) {
   const [name, setName] = useState('');
   const [command, setCommand] = useState('');
@@ -87,7 +95,7 @@ export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormP
           <Select
             {...control}
             value={shares}
-            options={range(board.pool_shares).map((count) => ({ value: count, label: `${count} × 48 GB` }))}
+            options={range(sharesAllowedNow(board)).map((count) => ({ value: count, label: `${count} × 48 GB` }))}
             onChange={(event) => {
               setShares(event.target.value);
             }}
@@ -148,7 +156,7 @@ export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormP
           </Field>
           <Field
             label="Checkpoint folder"
-            hint={`Saved under ${board.checkpoint_base}${checkpointFolder}/. Use the same folder again to continue an earlier job.`}
+            hint={`Saved under ${board.checkpoint_base}${checkpointFolder === '' ? '' : `${checkpointFolder}/`}. Use the same folder again to continue an earlier job.`}
           >
             {(control) => (
               <TextInput

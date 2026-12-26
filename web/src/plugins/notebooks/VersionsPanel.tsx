@@ -102,7 +102,7 @@ export function VersionsPanel({ lab, ready, onServer, current, onRestored }: Ver
                     cell: (version) => (
                       <span className="flex gap-2">
                         <Link className="text-sm font-medium text-action" to={`/notebooks/${lab}/versions/${version.id}`}>
-                          Open<span className="sr-only"> the version from {savedAt(version)}</span>
+                          Open <span className="sr-only">the version from {savedAt(version)}</span>
                         </Link>
                         <Button
                           disabled={!ready}
@@ -110,7 +110,7 @@ export function VersionsPanel({ lab, ready, onServer, current, onRestored }: Ver
                             setRestoring(version);
                           }}
                         >
-                          Restore<span className="sr-only"> the version from {savedAt(version)}</span>
+                          Restore <span className="sr-only">the version from {savedAt(version)}</span>
                         </Button>
                       </span>
                     ),

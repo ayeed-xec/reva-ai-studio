@@ -4,7 +4,7 @@ Runs `studio-server` and `web/dist` in namespace `reva-studio`, with Postgres 16
 
 ## Build
 
-Push a `v*` tag, or run the **Studio image** workflow with a tag. It publishes `ghcr.io/ayeed-xec/reva-ai-studio:<tag>`, and a tag is never pushed twice. To build locally:
+Run the **Studio image** workflow with a tag. Do not push a `v*` tag: that starts the old rivo deploy. To roll a new image out to the cluster, follow [`docs/DEPLOY.md`](../../docs/DEPLOY.md). It publishes `ghcr.io/ayeed-xec/reva-ai-studio:<tag>`, and a tag is never pushed twice. To build locally:
 
 ```bash
 docker build --platform linux/amd64 -f deploy/k8s/Dockerfile -t reva-ai-studio:local .
