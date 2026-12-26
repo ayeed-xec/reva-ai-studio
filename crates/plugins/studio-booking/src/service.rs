@@ -50,6 +50,7 @@ pub async fn book(
     starts_at: OffsetDateTime,
     now: OffsetDateTime,
 ) -> Result<Booking, BookingError> {
+    crate::reconcile::seed_slices(desk, db, now).await?;
     book_as(desk, db, holder, pool, starts_at, now, None).await
 }
 
@@ -63,7 +64,6 @@ pub async fn book_as(
     aidaptiv: Option<&ClusterAccount>,
 ) -> Result<Booking, BookingError> {
     let slot = desk.settings.grid(pool).bookable(starts_at, now)?;
-    crate::reconcile::seed_slices(desk, db, now).await?;
     let mut live: BTreeMap<SliceId, Option<LiveShares>> = BTreeMap::new();
     for _ in 0..=desk.settings.slices.len() {
         let mut transaction = db.begin().await?;
