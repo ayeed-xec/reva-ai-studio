@@ -127,6 +127,11 @@ pub(crate) async fn submit(
         now,
         settings.offset,
     )?;
+    domain::require_gpu_time(
+        gpu_shares,
+        max_run_hours,
+        desk.bookings.gpu_minutes_left(owner.as_uuid()).await?,
+    )?;
     let id = JobId::generate();
     let checkpoint_dir = spec::checkpoint_dir(settings, owner, &request.checkpoint_folder);
     let workload = spec::workload(
@@ -228,6 +233,11 @@ pub(crate) async fn resume(
         &windows,
         now,
         settings.offset,
+    )?;
+    domain::require_gpu_time(
+        gpu_shares,
+        max_run_hours,
+        desk.bookings.gpu_minutes_left(owner.as_uuid()).await?,
     )?;
     let attempt = job
         .attempt

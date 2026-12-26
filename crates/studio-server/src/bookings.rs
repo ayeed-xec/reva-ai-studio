@@ -5,6 +5,8 @@ use sqlx::PgPool;
 use std::num::NonZeroU32;
 
 use studio_booking::domain::cards::{Card, Size};
+use studio_booking::domain::names::{Minutes, Pool};
+use studio_booking::grants::GrantBalance;
 use studio_booking::sessions::SessionTemplate;
 use studio_compute::names::ResourceName;
 use studio_compute::provider::ComputeProvider;
@@ -21,6 +23,7 @@ pub struct PgBookings {
     pool: PgPool,
     sessions: Option<(Arc<dyn ComputeProvider>, SessionTemplate)>,
     cards: Vec<Card>,
+    grants: Option<Arc<dyn GrantBalance>>,
 }
 
 impl PgBookings {
@@ -29,7 +32,14 @@ impl PgBookings {
             pool,
             sessions: None,
             cards: Vec::new(),
+            grants: None,
         }
+    }
+
+    #[must_use]
+    pub fn spending(mut self, grants: Arc<dyn GrantBalance>) -> Self {
+        self.grants = Some(grants);
+        self
     }
 
     #[must_use]
@@ -95,6 +105,27 @@ impl BookedShares for PgBookings {
         to: OffsetDateTime,
     ) -> Result<u32, BookingsUnavailable> {
         store::booked_between(&self.pool, resource, from, to).await
+    }
+
+    async fn gpu_minutes_left(&self, holder: uuid::Uuid) -> Result<u32, BookingsUnavailable> {
+        let Some(grants) = &self.grants else {
+            return Ok(0);
+        };
+        let mut connection = self
+            .pool
+            .acquire()
+            .await
+            .map_err(|error| BookingsUnavailable(error.to_string()))?;
+        studio_booking::service::minutes_left(
+            grants.as_ref(),
+            &mut connection,
+            UserId::from_uuid(holder),
+            Pool::Researcher,
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .map(Minutes::get)
+        .map_err(|error| BookingsUnavailable(error.to_string()))
     }
 }
 

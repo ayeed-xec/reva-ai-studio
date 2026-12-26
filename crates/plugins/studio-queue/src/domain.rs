@@ -77,6 +77,33 @@ pub(crate) enum Refusal {
         "Another of your jobs is already using the checkpoint folder {folder}. Wait for it to finish or choose another folder."
     )]
     FolderBusy { folder: String },
+    #[error(
+        "This job needs {needed} minutes of GPU time ({shares} GPU shares for {hours} hours) and you have {left} left. Ask for GPU time first, or lower the shares or the time limit."
+    )]
+    NeedsGpuTime {
+        needed: u32,
+        left: u32,
+        shares: u32,
+        hours: u32,
+    },
+}
+
+pub(crate) fn require_gpu_time(
+    shares: NonZeroU32,
+    hours: NonZeroU32,
+    left: u32,
+) -> Result<(), Refusal> {
+    let needed = shares.get().saturating_mul(hours.get()).saturating_mul(60);
+    if left >= needed {
+        Ok(())
+    } else {
+        Err(Refusal::NeedsGpuTime {
+            needed,
+            left,
+            shares: shares.get(),
+            hours: hours.get(),
+        })
+    }
 }
 
 pub(crate) fn admit(

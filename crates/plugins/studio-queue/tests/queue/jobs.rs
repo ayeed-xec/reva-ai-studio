@@ -90,6 +90,22 @@ async fn refuses_a_job_larger_than_one_share_without_a_whole_gpu_window() -> Tes
 }
 
 #[tokio::test]
+async fn refuses_a_job_when_the_researcher_has_too_little_gpu_time() -> TestResult {
+    let lab = lab(2).await?;
+    let researcher = lab.researcher().await?;
+    lab.bookings.spend_all_but(479);
+
+    let answer = lab.post(&researcher, "/jobs", &job("no-hours", 1)).await?;
+
+    assert_eq!(answer.status, StatusCode::CONFLICT);
+    assert_eq!(answer.body["code"], "needs_gpu_time");
+    assert_eq!(lab.workloads().await?.len(), 0);
+    lab.bookings.spend_all_but(480);
+    lab.submitted(&researcher, &job("enough-hours", 1)).await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_stopped_job_resumes_from_its_checkpoint() -> TestResult {
     let lab = lab(0).await?;
     let researcher = lab.researcher().await?;

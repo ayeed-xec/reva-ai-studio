@@ -298,9 +298,10 @@ pub fn optional_plugins_and_models(
         };
         let finetune_space = space_of(&cluster_parts);
         let mut sessions = None;
+        let grants = config.grants.take().map(|g| grant_balance(&g, pool));
         if booking {
-            let (plugin, template) =
-                booking_plugin(config, ports, pool, &compute, cluster_parts, finetune)?;
+            let cluster = (cluster_parts, grants.clone());
+            let (plugin, template) = booking_plugin(config, ports, &compute, cluster, finetune)?;
             sessions = Some(template);
             plugins.push(Box::new(plugin));
         }
@@ -326,13 +327,9 @@ pub fn optional_plugins_and_models(
             plugins.push(Box::new(plugin));
         }
         if queue {
-            let settings = required(&mut config.queue, "queue", "queue")?;
-            plugins.push(Box::new(Queue::new(
-                QueueSettings::try_from(settings)?,
-                compute,
-                Arc::new(PgBookings::new(pool.clone())),
-                library,
-            )));
+            plugins.push(Box::new(queue_plugin(
+                config, pool, compute, grants, library,
+            )?));
         }
     }
     Ok(Optional {
@@ -358,16 +355,38 @@ fn grading_plugin(
     Ok(runner)
 }
 
+fn queue_plugin(
+    config: &mut Config,
+    pool: &PgPool,
+    compute: Arc<dyn ComputeProvider>,
+    grants: Option<Arc<dyn GrantBalance>>,
+    library: Arc<dyn DatasetLibrary>,
+) -> Result<Queue, AdapterError> {
+    let settings = required(&mut config.queue, "queue", "queue")?;
+    let grants = grants.ok_or(AdapterError::NotConfigured {
+        plugin: "queue",
+        section: "grants",
+    })?;
+    Ok(Queue::new(
+        QueueSettings::try_from(settings)?,
+        compute,
+        Arc::new(PgBookings::new(pool.clone()).spending(grants)),
+        library,
+    ))
+}
+
 fn booking_plugin(
     config: &mut Config,
     ports: &Ports,
-    pool: &PgPool,
     compute: &Arc<dyn ComputeProvider>,
-    (aidaptiv, cards): ClusterParts,
+    ((aidaptiv, cards), grants): (ClusterParts, Option<Arc<dyn GrantBalance>>),
     finetune: bool,
 ) -> Result<(Booking, (SessionTemplate, Vec<Card>)), AdapterError> {
     let settings = required(&mut config.booking, "booking", "booking")?;
-    let grants = required(&mut config.grants, "booking", "grants")?;
+    let grants = grants.ok_or(AdapterError::NotConfigured {
+        plugin: "booking",
+        section: "grants",
+    })?;
     let settings = BookingSettings::try_from(settings)?;
     let template = (settings.sessions.clone(), settings.cards.clone());
     let finetune = config
@@ -382,7 +401,7 @@ fn booking_plugin(
             settings,
             compute: Arc::clone(compute),
             metrics: Arc::clone(&ports.metrics),
-            grants: grant_balance(&grants, pool),
+            grants,
             last_check: Arc::new(LastCheck::default()),
             aidaptiv,
             cards,
