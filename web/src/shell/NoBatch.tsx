@@ -6,6 +6,7 @@ import { Dialog } from '../ui/Dialog';
 import { Field, TextArea } from '../ui/Field';
 import { EmptyState } from '../ui/states';
 import { useToasts } from '../ui/toasts';
+import { useRights } from './useRights';
 import { useWorkspace } from './workspace';
 
 export const myBatchRequestQuery = queryOptions({
@@ -19,7 +20,8 @@ export const taughtBatchCountQuery = queryOptions({
 });
 
 export function useHasNoBatch(enabled = true): boolean {
-  const count = useQuery({ ...taughtBatchCountQuery, enabled });
+  const teaches = useRights().everywhere('people.view_own_cohorts');
+  const count = useQuery({ ...taughtBatchCountQuery, enabled: enabled && teaches });
   return count.data === 0;
 }
 
