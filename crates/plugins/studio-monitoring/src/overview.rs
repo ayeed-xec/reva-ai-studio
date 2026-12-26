@@ -142,12 +142,11 @@ pub(crate) fn current(live: &[GpuDevice], configured: &[GpuDevice]) -> Vec<GpuDe
         .filter(|device| live.contains(device) || !seen.contains(&on_gpu(device)))
         .cloned()
         .collect();
-    let extra: BTreeSet<GpuDevice> = live
-        .iter()
-        .filter(|device| !configured.contains(device))
-        .cloned()
-        .collect();
-    devices.extend(extra);
+    for device in live {
+        if !devices.contains(device) {
+            devices.push(device.clone());
+        }
+    }
     devices
 }
 
