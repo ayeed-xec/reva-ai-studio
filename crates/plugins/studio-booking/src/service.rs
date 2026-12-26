@@ -63,6 +63,7 @@ pub async fn book_as(
     aidaptiv: Option<&ClusterAccount>,
 ) -> Result<Booking, BookingError> {
     let slot = desk.settings.grid(pool).bookable(starts_at, now)?;
+    crate::reconcile::seed_slices(desk, db, now).await?;
     let mut live: BTreeMap<SliceId, Option<LiveShares>> = BTreeMap::new();
     for _ in 0..=desk.settings.slices.len() {
         let mut transaction = db.begin().await?;

@@ -527,3 +527,39 @@ async fn anyone_asking_for_hours_sees_only_the_share_sizes_that_can_be_booked() 
     assert_eq!(sizes, json!({ "sizes_gb": [48] }));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_slice_no_longer_configured_is_neither_listed_nor_booked() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3"]).await?;
+    sqlx::query(
+        "INSERT INTO booking_slices (id, node, gpu_index, mig_instance, size_gb, pool, resource, purpose, bookable, in_service, created_at, updated_at)
+         SELECT 'R0', node, gpu_index, mig_instance, size_gb, pool, resource, purpose, bookable, true, created_at, updated_at
+         FROM booking_slices WHERE id = 'R1'",
+    )
+    .execute(studio.pool())
+    .await?;
+    let diya = researcher(studio.person("Diya Patel", Pool::Researcher).await?);
+
+    let (_, board) = studio
+        .send(&diya, Method::GET, "/researcher/board", None)
+        .await?;
+    let (status, booked) = studio
+        .send(
+            &diya,
+            Method::POST,
+            "/researcher/bookings",
+            Some(json!({ "starts_at": at(12, 0).format(&Rfc3339)? })),
+        )
+        .await?;
+
+    let listed: Vec<&str> = board["slices"]
+        .as_array()
+        .ok_or("the board has no slices")?
+        .iter()
+        .filter_map(|slice| slice["id"].as_str())
+        .collect();
+    assert!(!listed.contains(&"R0"), "{listed:?}");
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(booked["slice_id"], "R1");
+    Ok(())
+}
