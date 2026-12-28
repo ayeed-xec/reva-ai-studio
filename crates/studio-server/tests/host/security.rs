@@ -268,3 +268,20 @@ async fn the_web_app_folder_never_serves_a_file_outside_it() -> TestResult {
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn the_web_app_page_is_checked_for_a_new_version_on_every_visit() -> TestResult {
+    let web_dir = std::env::temp_dir().join(format!("studio-web-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(web_dir.join("assets"))?;
+    std::fs::write(web_dir.join("index.html"), "<div id=\"root\"></div>")?;
+    std::fs::write(web_dir.join("assets/app.js"), "console.log(1)")?;
+    let host = host_serving(vec![Box::new(Sample)], Some(&web_dir)).await?;
+
+    for path in ["/", "/admin/settings"] {
+        let answer = host.send(Method::GET, path, None, None).await?;
+        assert_eq!(answer.headers[header::CACHE_CONTROL], "no-cache", "{path}");
+    }
+    let script = host.send(Method::GET, "/assets/app.js", None, None).await?;
+    assert!(script.headers.get(header::CACHE_CONTROL).is_none());
+    Ok(())
+}
