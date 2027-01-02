@@ -7,6 +7,8 @@
   },
   "@jupyterlab/notebook-extension:tracker": {
     "autoStartDefaultKernel": true,
+    "scrollPastEnd": false,
+    "windowingMode": "none",
     "kernelShutdown": false
   },
   "@jupyterlab/docmanager-extension:plugin": {

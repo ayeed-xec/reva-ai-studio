@@ -69,7 +69,7 @@ export function DataPanel({ files, packages, machine, onClose }: DataPanelProps)
   return (
     <aside
       aria-label="Data"
-      className="absolute inset-y-2.5 right-2.5 z-20 flex w-80 max-w-[calc(100%-1.25rem)] flex-col overflow-y-auto rounded-lg bg-side shadow-pop motion-safe:animate-slide-in xl:static xl:mr-2.5 xl:mb-2.5 xl:shrink-0 xl:shadow-none"
+      className="absolute inset-y-2.5 right-2.5 z-9 flex w-80 max-w-[calc(100%-1.25rem)] flex-col overflow-y-auto rounded-lg bg-side shadow-pop motion-safe:animate-slide-in xl:static xl:mr-2.5 xl:mb-2.5 xl:shrink-0 xl:shadow-none"
     >
       <header className="flex items-center justify-between pt-4 pr-3 pb-3 pl-5">
         <h2 className="text-base font-semibold text-ink">Data</h2>

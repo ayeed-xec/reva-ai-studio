@@ -51,7 +51,7 @@ function markExercise(cell) {
   if (stub && !banner) {
     banner = document.createElement('p');
     banner.className = 'reva-exercise-banner';
-    banner.textContent = 'Your task: write this function';
+    banner.textContent = 'Write this function';
     cell.node.prepend(banner);
   }
   if (!stub && banner) {

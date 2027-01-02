@@ -98,12 +98,13 @@ describe('lab notebook with GPU seats', () => {
         return HttpResponse.json({ help: 'full', actions: ['explain'], mark_ai_cells: true });
       }),
     );
+    vi.stubGlobal('innerWidth', 1440);
     renderStudio({ plugins, nav: studentNav, path });
 
     const instructions = await screen.findByRole('complementary', { name: 'Instructions' });
     expect(within(instructions).getByText('Experiment 1: Load data')).toBeInTheDocument();
     expect(within(instructions).getByText('Experiment 2: Train')).toBeInTheDocument();
-    expect(screen.getByTitle('Notebook for Image classifier')).toBeInTheDocument();
+    expect(await screen.findByTitle('Notebook for Image classifier')).toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'AI helper' })).toBeInTheDocument();
     await userEvent.click(within(instructions).getByRole('button', { name: /Experiment 2: Train/ }));
     await vi.waitFor(() => {

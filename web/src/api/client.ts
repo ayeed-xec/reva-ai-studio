@@ -46,10 +46,17 @@ function codeOf(body: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
+function plainReason(status: number): string {
+  if (status >= 500) {
+    return `The studio did not answer properly. Try again in a minute. If it keeps happening, tell your faculty (error ${String(status)}).`;
+  }
+  return `The studio could not do that. Reload the page and try again (error ${String(status)}).`;
+}
+
 export function refusal(response: Response, body: unknown) {
   return new StudioApiError(
     response.status,
-    explanation(body) ?? `${new URL(response.url, window.location.origin).pathname} answered ${String(response.status)}`,
+    explanation(body) ?? plainReason(response.status),
     codeOf(body),
   );
 }

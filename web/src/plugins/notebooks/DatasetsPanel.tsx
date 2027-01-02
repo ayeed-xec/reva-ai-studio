@@ -73,18 +73,18 @@ function DatasetRow({ lab, file }: { lab: string; file: DatasetFile }) {
     });
   };
   return (
-    <li className="flex flex-col gap-2 rounded-box border border-line bg-bg p-2">
-      <div className="flex items-start justify-between gap-2">
-        <span className="min-w-0 flex-1">
+    <li className="flex flex-col gap-2 rounded-box bg-side p-3">
+      <div className="flex flex-col gap-2">
+        <span className="min-w-0">
           <code className="block break-all font-mono text-xs text-ink">{file.path}</code>
           <span className="text-xs text-muted">{sizeText(file.size)}</span>
         </span>
         <span className="flex shrink-0 gap-1">
-          <Button onClick={copy} aria-label={`Copy the path ${file.path}`}>
+          <Button size="sm" onClick={copy} aria-label={`Copy the path ${file.path}`}>
             Copy path
           </Button>
           {isCsv ? (
-            <Button onClick={preview} aria-expanded={rows !== null} aria-label={`Preview ${file.path}`}>
+            <Button size="sm" onClick={preview} aria-expanded={rows !== null} aria-label={`Preview ${file.path}`}>
               {rows === null ? 'Preview' : 'Hide'}
             </Button>
           ) : null}
@@ -102,10 +102,10 @@ function Preview({ rows, name }: { rows: string[][]; name: string }) {
     return <p className="text-xs text-muted">The file is empty.</p>;
   }
   return (
-    <div className="overflow-x-auto rounded-box border border-line">
+    <div className="overflow-x-auto rounded-sm bg-bg">
       <table className="w-full border-collapse font-mono text-xs">
         <caption className="sr-only">First rows of {name}</caption>
-        <thead className="bg-side">
+        <thead>
           <tr>
             {head.map((cell, index) => (
               <th key={`${String(index)}-${cell}`} scope="col" className="whitespace-nowrap px-2 py-1 text-left font-semibold text-ink">

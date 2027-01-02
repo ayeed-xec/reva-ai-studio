@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { StudioApiError } from '../../api/client';
+import { PageBar } from '../../shell/PageBar';
 import { NotebookPanels } from '../../shell/Panels';
 import type { LabFile } from '../../shell/plugin';
-import { Button, ButtonLink, buttonClass, Spinner } from '../../ui/Button';
+import { Button, ButtonLink, Spinner } from '../../ui/Button';
+import { Dialog } from '../../ui/Dialog';
+import { Icon } from '../../ui/Icon';
+import { MenuButton } from '../../ui/Menu';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
-import { EmptyState, ErrorState, LoadingState, Skeleton } from '../../ui/states';
+import { EmptyState, ErrorState, Skeleton } from '../../ui/states';
 import { Tabs } from '../../ui/Tabs';
 import { useToasts } from '../../ui/toasts';
 import { AskModelHelp } from './AskModelPanel';
@@ -37,8 +41,8 @@ import {
 } from './jupyter';
 import { LabPanel } from './LabPanel';
 import { NotebookAiPanel } from './NotebookAiPanel';
-import { MachineDialog, machineName, minutesLine, remember, startingMachine } from './MachineDialog';
-import { CommandBar, ContentsPanel, ShortcutsDialog, useSaveWatch } from './NotebookToolbar';
+import { MachineDialog, minutesLine, remember, startingMachine } from './MachineDialog';
+import { ContentsPanel, MachineChip, NotebookDock, ShortcutsDialog, useSaveWatch } from './NotebookToolbar';
 import { SaveVersionDialog } from './SaveVersionDialog';
 import { MentorMessages } from './MentorMessages';
 import { Sections, SeatPanel } from './SeatPanel';
@@ -52,47 +56,57 @@ const KERNEL_WATCH_MS = 500;
 const KERNEL_PATIENCE_MS = 90_000;
 const READY = new Set(['idle', 'busy']);
 const COULD_NOT_START = 'Your notebook could not start. Try again; if it keeps failing, tell your faculty.';
+const SLOW_AFTER_MS = 25_000;
 const COPY_EVERY_MS = 60_000;
 const AUTOSAVE_EVERY_MS = 60_000;
 const BEACON_LIMIT = 60_000;
 
-function Drawer({ label, title, wide = false, children }: { label: string; title: string; wide?: boolean; children: ReactNode }) {
+const ROOM_FOR_PANEL = 1280;
+
+function NotebookLoading({ label, onReopen }: { label: string; onReopen: (() => void) | null }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const wait = window.setTimeout(() => {
+      setSlow(true);
+    }, SLOW_AFTER_MS);
+    return () => {
+      window.clearTimeout(wait);
+    };
+  }, []);
   return (
-    <details className="relative">
-      <summary
-        aria-label={title}
-        className={`cursor-pointer list-none [&::-webkit-details-marker]:hidden ${buttonClass()}`}
-      >
-        {label}
-      </summary>
-      <div
-        className={`absolute right-0 z-20 mt-1 flex max-h-[70vh] flex-col gap-3 overflow-y-auto rounded-lg border border-line bg-bg p-3 shadow-pop motion-safe:animate-pop-in ${wide ? 'w-[min(40rem,90vw)]' : 'w-[min(24rem,90vw)]'}`}
-      >
-        {children}
+    <div role="status" className="absolute inset-0 overflow-hidden bg-bg px-4 pt-6 sm:px-6">
+      <div className="mx-auto flex max-w-[820px] flex-col gap-6">
+        <p className="flex items-center gap-2.5 text-sm text-muted">
+          <Spinner className="size-4 text-action" />
+          {label}
+        </p>
+        {slow && onReopen !== null ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-box bg-side px-4 py-3">
+            <p className="text-sm text-text">This is taking longer than usual. Your work is safe.</p>
+            <Button size="sm" onClick={onReopen}>
+              Open it again
+            </Button>
+          </div>
+        ) : null}
+        <div aria-hidden="true" className="flex flex-col gap-6">
+          <Skeleton className="h-8 w-2/5" />
+          {['h-28', 'h-44', 'h-20'].map((height) => (
+            <div key={height} className="flex gap-3 rounded-lg p-1.5 shadow-cell">
+              <Skeleton className="m-1.5 size-9 shrink-0 rounded-pill" />
+              <Skeleton className={`flex-1 rounded-[15px] ${height}`} />
+            </div>
+          ))}
+        </div>
       </div>
-    </details>
+    </div>
   );
 }
 
-function NotebookLoading({ label }: { label: string }) {
+function Warning({ children }: { children: ReactNode }) {
   return (
-    <div role="status" className="absolute inset-0 flex flex-col gap-4 bg-bg p-6 font-sans">
-      <div className="flex items-center gap-2 text-sm text-muted">
-        <Spinner className="size-4 text-action" />
-        {label}
-      </div>
-      <div aria-hidden="true" className="flex flex-col gap-3">
-        {['w-11/12', 'w-3/4', 'w-5/6'].map((width) => (
-          <div key={width} className="flex gap-3">
-            <Skeleton className="h-4 w-10 shrink-0" />
-            <div className="flex flex-1 flex-col gap-2 rounded-box border border-line p-3">
-              <Skeleton className={`h-3 ${width}`} />
-              <Skeleton className="h-3 w-1/2" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
+    <p role="status" className="rounded-box bg-warn-bg px-4 py-2.5 text-sm text-warn">
+      {children}
+    </p>
   );
 }
 
@@ -116,7 +130,9 @@ export default function NotebookWorkspace({ lab, notebook }: WorkspaceProps) {
   const [machine, setMachine] = useState<MachineChoice>(() => startingMachine(lab, notebook.runtime));
   const [choosingMachine, setChoosingMachine] = useState(false);
   const [showingShortcuts, setShowingShortcuts] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth >= ROOM_FOR_PANEL);
+  const [showingVersions, setShowingVersions] = useState(false);
+  const [showingModelHelp, setShowingModelHelp] = useState(false);
   const sections = notebook.sections ?? [];
   const [tab, setTab] = useState(sections.length > 0 ? 'ask' : 'lab');
   const { reply, ask } = useAsk(notebook.title);
@@ -132,7 +148,6 @@ export default function NotebookWorkspace({ lab, notebook }: WorkspaceProps) {
   const offer = notebook.runtime;
   const submitSaved = useSubmitSavedNotebook(notebook.grading_assignment);
   const pythonReady = kernel !== null && READY.has(kernel);
-  const machineLabel = machineName(offer, machine);
 
   if (notebook.server === 'running' && !sawRunning) {
     setSawRunning(true);
@@ -385,17 +400,17 @@ export default function NotebookWorkspace({ lab, notebook }: WorkspaceProps) {
     );
   };
 
-  const statusLine = onServer
-    ? `${machineLabel}. Your notebook ${notebook.server === 'running' ? 'is running' : 'is starting'}.`
-    : `${machineName(offer, { kind: 'browser', gpu_gb: null })}. Python ${pythonReady ? `is ${kernel === 'busy' ? 'busy' : 'ready'}` : 'is starting'}.`;
   const labPanel = (
     <LabPanel objective={notebook.objective} steps={notebook.steps} assignment={notebook.grading_assignment} />
   );
+  const uploadPage = notebook.grading_assignment === null ? null : `/grading/assignments/${notebook.grading_assignment}`;
+  const opening = autoStart && !start.isError && !stoppedByUs;
+  const isOpen = showing && !onServer && loaded;
 
   if (!onServer && !notebook.browser_ready) {
     return (
-      <div className="flex flex-col gap-4">
-        <PageHead title={notebook.title} actions={<ButtonLink to="/labs">Back to labs</ButtonLink>} />
+      <div className="flex flex-col gap-7">
+        <PageHead title={notebook.title} />
         <EmptyState
           title="Notebooks are not set up on this server yet"
           detail="Your lab files are safe. Tell your faculty; they can ask the AI Lab administrators to finish the setup."
@@ -405,234 +420,23 @@ export default function NotebookWorkspace({ lab, notebook }: WorkspaceProps) {
     );
   }
 
-  return (
-    <div className="flex flex-col gap-4">
-      <PageHead
-        title={notebook.title}
-        subtitle={onServer ? 'Runs on a REVA server, so it is faster and supports PyTorch.' : 'Runs in your browser. Nothing to install.'}
-        actions={
-          <>
-            {showing && onServer ? (
-              <ButtonLink variant="primary" to={notebook.address} target="_blank" rel="noopener noreferrer">
-                Open my notebook
-              </ButtonLink>
-            ) : null}
-            {versionReady ? (
-              <Button
-                onClick={() => {
-                  setSavingVersion(true);
-                }}
-              >
-                Save version
-              </Button>
-            ) : null}
-            {notebook.grading_assignment !== null && showing && !onServer && loaded ? (
-              <Button variant="primary" onClick={submitWork} disabled={submitSaved.isPending}>
-                {submitSaved.isPending ? 'Submitting' : 'Submit my work'}
-              </Button>
-            ) : null}
-            {notebook.grading_assignment === null ? null : (
-              <ButtonLink
-                to={`/grading/assignments/${notebook.grading_assignment}`}
-              >
-                {showing && !onServer && loaded ? 'Upload a file instead' : 'Submit my work'}
-              </ButtonLink>
-            )}
-            {showing && onServer ? (
-              <Button onClick={() => { stop.mutate(); }} disabled={stop.isPending}>
-                Stop notebook
-              </Button>
-            ) : null}
-            <ButtonLink variant="ghost" to="/labs">
-              Back to labs
-            </ButtonLink>
-          </>
-        }
-      />
+  const versions = (
+    <VersionsPanel lab={lab} ready={versionReady} onServer={onServer} current={current} onRestored={putBack} />
+  );
+  const notices = (
+    <>
       <MentorMessages lab={lab} />
       {notebook.gpu_follows_turns === true ? <SeatPanel lab={lab} /> : null}
       {!onServer && notebook.datasets_too_large ? (
-        <p role="status" className="rounded-box bg-warn-bg px-3 py-2 text-sm text-warn">
+        <Warning>
           This lab&apos;s datasets are larger than a notebook in your browser can hold, so they are not in your datasets
           folder here. The lab needs a REVA server notebook; ask your faculty to switch it.
-        </p>
+        </Warning>
       ) : null}
-      <section aria-label="Notebook" className="rounded-box border border-line bg-bg shadow-card">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-3 py-2">
-          <p role="status" className="flex min-w-0 items-center gap-2 text-sm text-text">
-            <span
-              aria-hidden="true"
-              className={`inline-block size-2 shrink-0 rounded-pill ${
-                showing && (onServer || pythonReady) ? 'bg-ok' : showing ? 'bg-warn' : 'bg-line-strong'
-              }`}
-            />
-            <span className="truncate">
-              {showing ? statusLine : autoStart ? `Opening on ${machineLabel}…` : `Runs on ${machineLabel}. Press Start to open it.`}
-            </span>
-            {showing && !onServer && loaded ? <span className="text-muted">· {saved}</span> : null}
-          </p>
-          <span className="flex flex-wrap items-center gap-2">
-            <Button
-              onClick={() => {
-                setChoosingMachine(true);
-              }}
-              aria-haspopup="dialog"
-            >
-              Machine: {machineLabel}
-            </Button>
-            {file === null ? null : (
-              <Drawer label="Versions" title="Versions" wide>
-                <VersionsPanel lab={lab} ready={versionReady} onServer={onServer} current={current} onRestored={putBack} />
-              </Drawer>
-            )}
-            <SolutionButton lab={lab} frame={frame} inBrowser={showing && !onServer && loaded} />
-            {onServer ? null : (
-              <Drawer label="?" title="How to ask the model from your notebook">
-                <AskModelHelp />
-              </Drawer>
-            )}
-            {showing || (autoStart && !start.isError && !stoppedByUs) ? null : (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  open();
-                }}
-                disabled={start.isPending}
-              >
-                Start
-              </Button>
-            )}
-            {showing && !onServer ? (
-              <Button
-                aria-expanded={panelOpen}
-                onClick={() => {
-                  setPanelOpen((value) => !value);
-                }}
-              >
-                {panelOpen ? 'Hide lab panel' : 'Show lab panel'}
-              </Button>
-            ) : null}
-          </span>
-        </header>
-        {!showing && offer.lab_allows !== 'browser' ? (
-          <p className="border-b border-line px-3 py-2 text-sm text-muted">
-            {offer.lab_allows === 'either' ? minutesLine(offer) : 'Your faculty set this lab to run on a CPU server.'}
-          </p>
-        ) : null}
-        {showing && !onServer ? (
-          <div className="border-b border-line px-3 py-2">
-            <CommandBar
-              frame={frame}
-              disabled={!pythonReady}
-              onSave={save}
-              onDownload={download}
-              onShortcuts={() => {
-                setShowingShortcuts(true);
-              }}
-            />
-          </div>
-        ) : null}
-        {showing && !onServer ? (
-          <div className="flex flex-col lg:flex-row">
-            {sections.length > 0 ? (
-              <aside aria-label="Instructions" className="max-h-[50vh] w-full shrink-0 overflow-y-auto border-b border-line p-3 lg:h-[75vh] lg:max-h-none lg:w-72 lg:border-r lg:border-b-0">
-                <div className="flex flex-col gap-4">
-                  <Sections sections={sections} selected={experiment} onSelect={setPicked} />
-                  {labPanel}
-                </div>
-              </aside>
-            ) : null}
-            <div className="relative min-w-0 flex-1">
-              <iframe
-                key={frameKey}
-                ref={frame}
-                title={`Notebook for ${notebook.title}`}
-                src={notebook.address}
-                aria-busy={!pythonReady}
-                onLoad={() => {
-                  setLoaded(true);
-                }}
-                className="block h-[70vh] w-full bg-canvas lg:h-[75vh]"
-              />
-              {waitedLong || pythonReady ? null : kernel === null ? (
-                <NotebookLoading label={loaded ? STARTING_PYTHON : PREPARING_BROWSER} />
-              ) : (
-                <p
-                  role="status"
-                  className="absolute top-2 right-2 rounded-pill border border-line bg-bg px-3 py-1 text-xs text-muted shadow-card"
-                >
-                  {STARTING_PYTHON}
-                </p>
-              )}
-            </div>
-            {panelOpen ? (
-              <aside aria-label={sections.length > 0 ? 'AI helper' : 'Lab tools'} className="max-h-[70vh] w-full shrink-0 overflow-y-auto border-t border-line p-3 lg:h-[75vh] lg:max-h-none lg:w-80 lg:border-t-0 lg:border-l">
-                <Tabs
-                  label="Lab tools"
-                  selected={tab}
-                  onSelect={setTab}
-                  tabs={[
-                    { id: 'lab', label: 'Lab', panel: labPanel },
-                    { id: 'datasets', label: 'Datasets', panel: <DatasetsPanel lab={lab} /> },
-                    { id: 'contents', label: 'Contents', panel: <ContentsPanel frame={frame} /> },
-                    {
-                      id: 'ask',
-                      label: 'Ask AI',
-                      panel: (
-                        <div className="flex flex-col gap-4">
-                          <NotebookAiPanel
-                            experiment={experiment}
-                            lab={lab}
-                            lastError={lastError}
-                            code={() => activeCellSource(frame.current) ?? ''}
-                            accept={(code, mark) => insertSuggestedCell(frame.current, code, mark)}
-                            count={() => cellCount(frame.current)}
-                          />
-                          <AskPanel reply={reply} />
-                        </div>
-                      ),
-                    },
-                  ]}
-                />
-              </aside>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
-      {showing && !onServer ? null : <Panel title="About this lab">{labPanel}</Panel>}
-      {start.isPending && !autoStart ? (
-        <LoadingState label={onServer || machine.kind !== 'browser' ? STARTING_SERVER : PREPARING_BROWSER} />
-      ) : null}
-      {start.isError ? (
-        <ErrorState
-          title="Your notebook could not start"
-          detail={start.error instanceof StudioApiError ? start.error.message : COULD_NOT_START}
-          onRetry={() => {
-            open();
-          }}
-        />
-      ) : null}
-      {stop.isError ? (
-        <ErrorState
-          title="Your notebook could not be stopped"
-          detail="It stops on its own after 30 minutes of no activity, and your work is saved."
-        />
-      ) : null}
-      {opened && onServer && notebook.server === 'starting' ? <LoadingState label={STARTING_SERVER} /> : null}
-      {stoppedIdle ? (
-        <EmptyState
-          title="Your notebook stopped after 30 minutes of no activity"
-          detail="Your work is saved. Press Start to open it again."
-        />
-      ) : null}
-      {stoppedByUs ? (
-        <EmptyState title="Your notebook is stopped" detail="Your work is saved. Press Start to open it again." />
-      ) : null}
-      {showing && onServer ? (
-        <p className="text-sm text-muted">
-          Your notebook opens in a new tab. It saves there every two minutes, and whenever you press Ctrl+S.
-        </p>
-      ) : null}
+    </>
+  );
+  const dialogs = (
+    <>
       {savingVersion ? (
         <SaveVersionDialog
           lab={lab}
@@ -642,6 +446,28 @@ export default function NotebookWorkspace({ lab, notebook }: WorkspaceProps) {
             setSavingVersion(false);
           }}
         />
+      ) : null}
+      {showingVersions ? (
+        <Dialog
+          title="Earlier versions"
+          wide
+          onClose={() => {
+            setShowingVersions(false);
+          }}
+        >
+          {versions}
+        </Dialog>
+      ) : null}
+      {showingModelHelp ? (
+        <Dialog
+          title="Use AI in your code"
+          wide
+          onClose={() => {
+            setShowingModelHelp(false);
+          }}
+        >
+          <AskModelHelp />
+        </Dialog>
       ) : null}
       {choosingMachine ? (
         <MachineDialog
@@ -662,6 +488,299 @@ export default function NotebookWorkspace({ lab, notebook }: WorkspaceProps) {
           }}
         />
       ) : null}
+    </>
+  );
+  const changeMachine = () => {
+    setChoosingMachine(true);
+  };
+
+  if (!onServer && (showing || opening)) {
+    const experiments = sections.length > 0 ? <Sections sections={sections} selected={experiment} onSelect={setPicked} /> : null;
+    return (
+      <div data-fill="" className="flex min-h-0 flex-1 flex-col">
+        <PageBar>
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <Link to="/labs" className="hidden shrink-0 rounded-box text-muted no-underline hover:text-ink sm:inline">
+              My labs
+            </Link>
+            <span aria-hidden="true" className="hidden text-muted sm:inline">
+              /
+            </span>
+            <h1 className="truncate font-medium text-ink">{notebook.title}</h1>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {isOpen ? <span className="hidden text-sm whitespace-nowrap text-muted tabular-nums lg:inline">{saved}</span> : null}
+            <MachineChip choice={machine} busy={kernel === 'busy'} onPress={changeMachine} />
+            <MenuButton
+              size="sm"
+              label={<span className="max-sm:hidden">More</span>}
+              accessibleName="More notebook actions"
+              align="start"
+              items={[
+                { label: 'Save now', onSelect: save, disabled: !isOpen },
+                {
+                  label: 'Save version',
+                  disabled: !versionReady,
+                  onSelect: () => {
+                    setSavingVersion(true);
+                  },
+                },
+                ...(file === null
+                  ? []
+                  : [
+                      {
+                        label: 'Earlier versions',
+                        onSelect: () => {
+                          setShowingVersions(true);
+                        },
+                      },
+                    ]),
+                {
+                  label: 'Download notebook',
+                  disabled: !isOpen,
+                  onSelect: () => {
+                    download('ipynb');
+                  },
+                },
+                {
+                  label: 'Download as Python',
+                  disabled: !isOpen,
+                  onSelect: () => {
+                    download('py');
+                  },
+                },
+                ...(uploadPage === null ? [] : [{ kind: 'link' as const, label: 'Upload a file instead', to: uploadPage }]),
+                { label: 'Change machine', onSelect: changeMachine },
+                {
+                  label: 'Use AI in your code',
+                  onSelect: () => {
+                    setShowingModelHelp(true);
+                  },
+                },
+                {
+                  label: 'Keyboard shortcuts',
+                  onSelect: () => {
+                    setShowingShortcuts(true);
+                  },
+                },
+              ]}
+            />
+            {notebook.grading_assignment === null ? null : (
+              <Button size="sm" variant="primary" aria-label="Submit my work" onClick={submitWork} disabled={!isOpen} busy={submitSaved.isPending}>
+                <span className="sm:hidden">Submit</span>
+                <span className="max-sm:hidden">Submit my work</span>
+              </Button>
+            )}
+          </div>
+        </PageBar>
+        <div className="flex max-h-[40vh] shrink-0 flex-col gap-2 overflow-y-auto px-4 pb-3 empty:hidden sm:px-6">{notices}</div>
+        <div className="relative flex min-h-0 flex-1">
+          {experiments === null ? null : (
+            <aside aria-label="Instructions" className="hidden w-72 shrink-0 overflow-y-auto pr-4 pb-8 pl-6 lg:block">
+              <div className="flex flex-col gap-8 pt-2">
+                {experiments}
+                {labPanel}
+              </div>
+            </aside>
+          )}
+          <section aria-label="Notebook" className="relative min-w-0 flex-1">
+            {showing ? (
+              <iframe
+                key={frameKey}
+                ref={frame}
+                title={`Notebook for ${notebook.title}`}
+                src={notebook.address}
+                aria-busy={!pythonReady}
+                onLoad={() => {
+                  setLoaded(true);
+                }}
+                className="absolute inset-0 block size-full bg-bg"
+              />
+            ) : null}
+            {kernel === null && !waitedLong ? (
+              <NotebookLoading
+                key={`loading-${String(frameKey)}`}
+                label={loaded ? STARTING_PYTHON : PREPARING_BROWSER}
+                onReopen={
+                  showing
+                    ? () => {
+                        setLoaded(false);
+                        setFrameKey((now) => now + 1);
+                      }
+                    : null
+                }
+              />
+            ) : null}
+            {showing && loaded ? (
+              <NotebookDock
+                frame={frame}
+                python={pythonReady ? 'ready' : waitedLong ? 'failed' : 'starting'}
+                busy={kernel === 'busy'}
+                panel={panelOpen}
+                onPanel={() => {
+                  setPanelOpen(!panelOpen);
+                }}
+              />
+            ) : null}
+          </section>
+          {panelOpen ? (
+            <aside
+              aria-label={experiments === null ? 'Lab tools' : 'AI helper'}
+              className="absolute inset-y-2.5 right-2.5 z-9 w-88 max-w-[calc(100%-1.25rem)] overflow-y-auto rounded-lg bg-bg p-4 shadow-pop motion-safe:animate-slide-in xl:static xl:mr-2.5 xl:mb-2.5 xl:ml-1 xl:shrink-0 xl:shadow-cell"
+            >
+              <button
+                type="button"
+                aria-label="Close the lab panel"
+                onClick={() => {
+                  setPanelOpen(false);
+                }}
+                className="absolute top-5 right-3 flex size-8 items-center justify-center rounded-pill text-muted hover:bg-hover hover:text-ink"
+              >
+                <Icon name="close" size={14} />
+              </button>
+              <Tabs
+                label="Lab tools"
+                selected={tab}
+                onSelect={setTab}
+                tabs={[
+                  {
+                    id: 'lab',
+                    label: 'Lab',
+                    panel: (
+                      <div className="flex flex-col items-start gap-6">
+                        {experiments === null ? null : <div className="w-full lg:hidden">{experiments}</div>}
+                        {labPanel}
+                        <SolutionButton lab={lab} frame={frame} inBrowser={isOpen} />
+                      </div>
+                    ),
+                  },
+                  { id: 'datasets', label: 'Data', panel: <DatasetsPanel lab={lab} /> },
+                  { id: 'contents', label: 'Outline', panel: <ContentsPanel frame={frame} /> },
+                  {
+                    id: 'ask',
+                    label: 'Ask AI',
+                    panel: (
+                      <div className="flex flex-col gap-4">
+                        <NotebookAiPanel
+                          experiment={experiment}
+                          lab={lab}
+                          lastError={lastError}
+                          code={() => activeCellSource(frame.current) ?? ''}
+                          accept={(code, mark) => insertSuggestedCell(frame.current, code, mark)}
+                          count={() => cellCount(frame.current)}
+                        />
+                        <AskPanel reply={reply} />
+                      </div>
+                    ),
+                  },
+                ]}
+              />
+            </aside>
+          ) : null}
+        </div>
+        {dialogs}
+      </div>
+    );
+  }
+
+  const starting = start.isPending || (opened && onServer && notebook.server === 'starting');
+  return (
+    <div className="flex flex-col gap-7">
+      <PageHead
+        title={notebook.title}
+        actions={
+          <>
+            {uploadPage === null ? null : <ButtonLink to={uploadPage}>Submit my work</ButtonLink>}
+            {showing ? (
+              <>
+                {versionReady ? (
+                  <Button
+                    onClick={() => {
+                      setSavingVersion(true);
+                    }}
+                  >
+                    Save version
+                  </Button>
+                ) : null}
+                <Button
+                  onClick={() => {
+                    stop.mutate();
+                  }}
+                  busy={stop.isPending}
+                >
+                  Stop notebook
+                </Button>
+                <ButtonLink variant="primary" to={notebook.address} target="_blank" rel="noopener noreferrer">
+                  Open my notebook
+                </ButtonLink>
+              </>
+            ) : (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  open();
+                }}
+                disabled={starting}
+              >
+                Start
+              </Button>
+            )}
+          </>
+        }
+      />
+      {notices}
+      <section aria-label="Notebook" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg bg-side px-6 py-4">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p role="status" className="flex items-center gap-2.5 text-base font-medium text-ink">
+            {starting ? (
+              <Spinner className="size-4 text-action" />
+            ) : (
+              <span aria-hidden="true" className={`size-2 shrink-0 rounded-pill ${showing ? 'bg-ok' : 'bg-line-strong'}`} />
+            )}
+            {starting ? STARTING_SERVER : showing ? 'Your notebook is running' : 'Your notebook is not running'}
+          </p>
+          <p className="text-sm text-muted">
+            {showing
+              ? 'It opens in a new tab. It saves there every two minutes, and whenever you press Ctrl+S.'
+              : offer.lab_allows === 'either'
+                ? minutesLine(offer)
+                : 'Press Start to open it. Your work is kept.'}
+          </p>
+        </div>
+        <MachineChip choice={machine} busy={showing} onPress={changeMachine} />
+      </section>
+      {start.isError ? (
+        <ErrorState
+          title="Your notebook could not start"
+          detail={start.error instanceof StudioApiError ? start.error.message : COULD_NOT_START}
+          onRetry={() => {
+            open();
+          }}
+        />
+      ) : null}
+      {stop.isError ? (
+        <ErrorState
+          title="Your notebook could not be stopped"
+          detail="It stops on its own after 30 minutes of no activity, and your work is saved."
+        />
+      ) : null}
+      {stoppedIdle ? (
+        <EmptyState
+          title="Your notebook stopped after 30 minutes of no activity"
+          detail="Your work is saved. Press Start to open it again."
+        />
+      ) : null}
+      {stoppedByUs ? (
+        <EmptyState title="Your notebook is stopped" detail="Your work is saved. Press Start to open it again." />
+      ) : null}
+      <Panel title="About this lab" actions={<SolutionButton lab={lab} frame={frame} inBrowser={false} />}>
+        <div className="flex max-w-[66ch] flex-col gap-6">
+          {sections.length === 0 ? null : <Sections sections={sections} selected={experiment} onSelect={setPicked} />}
+          {labPanel}
+        </div>
+      </Panel>
+      {file === null ? null : versions}
+      {dialogs}
     </div>
   );
 }
