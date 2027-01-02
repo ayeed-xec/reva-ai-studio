@@ -50,17 +50,19 @@ export function ChangeProgress({ change }: { change: ClusterServingChange }) {
 
   const state = stateWords[shown.state];
   return (
-    <Panel title={`${kindWords[shown.kind]}: ${shown.engine}${shown.rolled_back ? ' (rolling back)' : ''}`}>
-      <div className="flex flex-col gap-3">
-        <p className="flex flex-wrap items-center gap-2 text-sm text-ink">
-          <Pill tone={state.tone}>{state.label}</Pill>
-          <span role="status">{shown.note}</span>
+    <Panel
+      title={`${kindWords[shown.kind]}: ${shown.engine}${shown.rolled_back ? ' (rolling back)' : ''}`}
+      actions={<Pill tone={state.tone}>{state.label}</Pill>}
+    >
+      <div className="flex flex-col gap-5">
+        <p role="status" className="max-w-[80ch] text-base text-ink">
+          {shown.note}
         </p>
-        <ol className="flex flex-col gap-1 text-sm">
+        <ol className="grid gap-x-10 gap-y-2 text-sm md:grid-cols-2">
           {shown.steps.map((step, index) => (
             <li
               key={step.title}
-              className={step.state === 'current' || step.state === 'stopped' ? 'font-semibold text-ink' : 'text-muted'}
+              className={step.state === 'current' || step.state === 'stopped' ? 'font-medium text-ink' : 'text-muted'}
             >
               {`${String(index + 1)}. ${step.title}`}
               {step.state === 'done' ? ' (done)' : step.state === 'stopped' ? ' (stopped here)' : ''}

@@ -288,6 +288,23 @@ pub struct Grade {
     pub checks: Vec<CheckResult>,
 }
 
+pub fn not_graded(possible: NonZeroU32) -> Grade {
+    Grade {
+        state: SubmissionState::Stopped,
+        earned: 0,
+        possible,
+        detail: Some(
+            "The studio could not run the checks on this submission after many tries. Your work is kept. Submit again, or ask your instructor to mark it."
+                .to_owned(),
+        ),
+        checks: Vec::new(),
+    }
+}
+
+fn storable(text: &str) -> String {
+    text.replace('\0', "")
+}
+
 pub fn grade(outcome: &GradingOutcome, possible: NonZeroU32, limit: TimeLimit) -> Grade {
     let unscored = |state, detail: String, checks| Grade {
         state,
@@ -298,6 +315,14 @@ pub fn grade(outcome: &GradingOutcome, possible: NonZeroU32, limit: TimeLimit) -
     };
     match outcome {
         GradingOutcome::Checked { checks, .. } => {
+            let checks: Vec<CheckResult> = checks
+                .iter()
+                .map(|check| CheckResult {
+                    name: storable(&check.name),
+                    message: storable(&check.message),
+                    ..check.clone()
+                })
+                .collect();
             let total = checks
                 .iter()
                 .try_fold(0_u32, |sum, check| sum.checked_add(check.points));
@@ -308,7 +333,7 @@ pub fn grade(outcome: &GradingOutcome, possible: NonZeroU32, limit: TimeLimit) -
                         "checks.py awards {} points in total, but the assignment is worth {possible}. Your instructor needs to correct the checks; your work is kept.",
                         total.map_or_else(|| "too many".to_owned(), |total| total.to_string())
                     ),
-                    checks.clone(),
+                    checks,
                 );
             }
             Grade {
@@ -320,7 +345,7 @@ pub fn grade(outcome: &GradingOutcome, possible: NonZeroU32, limit: TimeLimit) -
                     .sum(),
                 possible,
                 detail: None,
-                checks: checks.clone(),
+                checks,
             }
         }
         GradingOutcome::TimedOut { .. } => unscored(
@@ -332,7 +357,7 @@ pub fn grade(outcome: &GradingOutcome, possible: NonZeroU32, limit: TimeLimit) -
             Vec::new(),
         ),
         GradingOutcome::Stopped { reason, .. } => {
-            unscored(SubmissionState::Stopped, reason.clone(), Vec::new())
+            unscored(SubmissionState::Stopped, storable(reason), Vec::new())
         }
     }
 }

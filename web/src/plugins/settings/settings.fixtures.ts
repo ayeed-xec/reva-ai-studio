@@ -139,9 +139,9 @@ export const batchFour = "6f1c1d5e-0000-4000-8000-000000000004";
 
 export const featureCards: FeatureCard[] = [
   {
-    id: "releases",
-    title: "What's new",
-    summary: "Shows what is new in each release of the studio.",
+    id: "people",
+    title: "People",
+    summary: "Accounts, batches and class lists.",
     always_on: true,
     on: true,
     saved: null,
@@ -183,15 +183,15 @@ export const featureCards: FeatureCard[] = [
     ],
   },
   {
-    id: "extensions",
-    title: "Add-ons",
+    id: "office-hours",
+    title: "Office hours",
     summary: "Extra pages your university adds to the studio.",
     always_on: false,
     on: false,
     saved: null,
     policies: [
       {
-        key: "extensions.faculty_install",
+        key: "office-hours.faculty_install",
         label: "Who may add add-ons",
         help: "Faculty can add add-ons for their courses when this allows it.",
         kind: "choice",
@@ -210,6 +210,15 @@ export const featureCards: FeatureCard[] = [
         value: "admins_only",
       },
     ],
+  },
+  {
+    id: "extensions",
+    title: "Add-ons",
+    summary: "Extra tools from outside the studio.",
+    always_on: false,
+    on: true,
+    saved: null,
+    policies: [],
   },
 ];
 

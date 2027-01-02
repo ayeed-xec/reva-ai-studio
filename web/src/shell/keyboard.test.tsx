@@ -22,18 +22,20 @@ describe('keyboard navigation of the shell', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
-  it('tab_order_runs_through_top_bar_then_every_nav_link', async () => {
+  it('tab_order_runs_through_the_sidebar_then_the_top_bar', async () => {
     const { user } = keyboardStudio();
     const nav = await screen.findByRole('navigation', { name: 'Studio' });
     await screen.findByRole('heading', { level: 1, name: 'Welcome, Aarav' });
 
     const expected = [
       screen.getByRole('link', { name: 'Skip to content' }),
-      screen.getByRole('button', { name: 'Navigation menu' }),
-      screen.getByRole('link', { name: 'REVA AI Studio home' }),
-      screen.getByRole('button', { name: /Account menu/ }),
+      within(nav).getByRole('link', { name: 'REVA AI Studio home' }),
+      within(nav).getByRole('button', { name: 'Collapse navigation' }),
+      within(nav).getByRole('button', { name: 'Search' }),
       within(nav).getByRole('link', { name: 'Home' }),
       within(nav).getByRole('link', { name: 'My labs' }),
+      screen.getByRole('button', { name: 'Navigation menu' }),
+      screen.getByRole('button', { name: /Account menu/ }),
     ];
     for (const element of expected) {
       await user.tab();

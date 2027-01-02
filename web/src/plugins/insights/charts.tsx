@@ -1,7 +1,14 @@
 import type { ChartTone } from "../../ui/AreaChart";
 import { DayChart as DaysChart } from "../../ui/DayChart";
-import { EmptyState } from "../../ui/states";
-import type { InsightsAi } from "./api";
+import { type InsightsAi, counted } from "./api";
+
+export function Reading({ children }: { children: string }) {
+  return <p className="mb-5 max-w-[90ch] text-base text-text">{children}</p>;
+}
+
+function NothingYet({ children }: { children: string }) {
+  return <p className="text-sm text-muted">{children}</p>;
+}
 
 export interface Line {
   name: string;
@@ -29,7 +36,7 @@ export function DayChart({
     first === "" ||
     lines.every((line) => line.points.every((point) => point.value === 0))
   ) {
-    return <EmptyState title={empty} detail="The chart fills in once there is use to show." />;
+    return <NothingYet>{`${empty}.`}</NothingYet>;
   }
   return (
     <DaysChart
@@ -49,12 +56,7 @@ const shades = ["opacity-0", "opacity-20", "opacity-40", "opacity-60", "opacity-
 
 export function PeakHours({ counts }: { counts: InsightsAi["peak_hours"] }) {
   if (counts.length === 0) {
-    return (
-      <EmptyState
-        title="No model requests in this period"
-        detail="The heatmap fills in once people use the models."
-      />
-    );
+    return <NothingYet>No model requests in this period.</NothingYet>;
   }
   const busiest = Math.max(...counts.map((count) => count.requests));
   const requests = (weekday: number, hour: number) =>
@@ -104,4 +106,16 @@ export function PeakHours({ counts }: { counts: InsightsAi["peak_hours"] }) {
       </table>
     </div>
   );
+}
+
+const longWeekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+export function peakReading(counts: InsightsAi["peak_hours"]): string | null {
+  const [first, ...rest] = counts;
+  if (first === undefined) {
+    return null;
+  }
+  const top = rest.reduce((best, count) => (count.requests > best.requests ? count : best), first);
+  const day = longWeekdays[top.weekday - 1] ?? "";
+  return `The busiest hour is ${day} from ${String(top.hour).padStart(2, "0")}:00, with ${counted(top.requests, "request", "requests")}.`;
 }

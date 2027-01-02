@@ -88,6 +88,27 @@ describe('managing add-ons', () => {
     expect(turnedOff).toEqual([helloOn.id]);
   });
 
+  it('removes_an_add_on_only_after_confirming', async () => {
+    const removed: string[] = [];
+    server.use(
+      http.delete(`*/api/extensions/installations/${helloOn.id}`, () => {
+        removed.push(helloOn.id);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: addonsAdminNav, path: '/admin/addons' });
+
+    const panel = await screen.findByRole('region', { name: 'Hello from Python 1.0.0' });
+    await user.click(within(panel).getByRole('button', { name: 'Remove' }));
+    const dialog = screen.getByRole('dialog', { name: 'Remove Hello from Python?' });
+    expect(dialog).toHaveTextContent('This cannot be undone.');
+    expect(removed).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Remove add-on' }));
+
+    expect(await screen.findByText('Removed Hello from Python.')).toBeInTheDocument();
+    expect(removed).toEqual([helloOn.id]);
+  });
+
   it('shows_recent_calls_with_who_made_them', async () => {
     const { user } = renderStudio({ plugins, nav: addonsAdminNav, path: '/admin/addons' });
 

@@ -37,6 +37,7 @@ pub struct Cancelled {
     pub people: Vec<Uuid>,
 }
 
+const START_GRACE: Duration = Duration::minutes(5);
 const RESERVATION_COLUMNS: &str = "id, kind::text AS kind, state::text AS state, title, cohort_id, assignment_id, user_id, starts_at, ends_at, students, gpu_minutes_needed, gpu_minutes_offered, slots_per_student, series_id, reason, requested_by, lab_id, lab_version, override";
 
 pub(crate) fn enum_text<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, PlannerError> {
@@ -193,6 +194,7 @@ pub async fn save_approval_rules(
     approval_rules(ctx).await
 }
 
+const NO_LAB_GPUS: &str = "This lab needs a GPU, and no GPU is set up for student labs. Add one on the GPU planning page, then approve this booking.";
 const ROLE_ORDER: [&str; 2] = ["admin", "faculty"];
 
 pub(crate) async fn rule_for(
@@ -563,6 +565,11 @@ async fn lab_inputs(
     now: OffsetDateTime,
 ) -> Result<LabInputs, PlannerError> {
     validate_lab(request)?;
+    if request.starts_at < now - START_GRACE {
+        return Err(PlannerError::Invalid(
+            "This start time has already passed. Choose a later time.".to_owned(),
+        ));
+    }
     check_lab_access(ctx, actor, request).await?;
     let settings = settings(ctx).await?;
     let shape = lab_shape(ctx, request, &settings).await?;
@@ -583,6 +590,16 @@ fn refuse_bad_shape(request: &LabRequest, outcome: Outcome) -> Result<Outcome, P
     match &outcome.shape_error {
         Some(error) if !request.plan.is_automatic() => Err(PlannerError::Invalid(error.clone())),
         _ => Ok(outcome),
+    }
+}
+
+fn beyond_the_gpus(shape: &LabShape, shares: &[String]) -> Option<&'static str> {
+    if shape.too_much_memory {
+        Some("The lab needs more GPU memory than one share holds.")
+    } else if shape.gpu_minutes > 0 && shares.is_empty() {
+        Some(NO_LAB_GPUS)
+    } else {
+        None
     }
 }
 
@@ -650,12 +667,9 @@ fn plan_request(
     }
     let mut warnings = shape.warnings.clone();
     warnings.extend(shaped.memory_warning.clone());
-    if shares.is_empty() {
-        warnings.push("No GPU shares are set up for student labs.".to_owned());
-    }
-    let decision = if shape.too_much_memory {
+    let decision = if let Some(reason) = beyond_the_gpus(shape, shares) {
         Decision::NeedsAdmin {
-            reason: "The lab needs more GPU memory than one share holds.".to_owned(),
+            reason: reason.to_owned(),
         }
     } else if let Some(failed) = first_failure {
         let options = alternatives(&failed, loaded, settings, threshold, shaped.slots);
@@ -1399,6 +1413,9 @@ async fn approve(
             .await?;
     }
     if let Some((request, shape, shaped)) = lab {
+        if shape.gpu_minutes > 0 && shares.is_empty() {
+            return Err(PlannerError::Conflict(NO_LAB_GPUS.to_owned()));
+        }
         let input = LabInput {
             students: &shape.students,
             starts_at: request.starts_at,

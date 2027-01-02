@@ -5,7 +5,7 @@ import { DatasetsPanels } from '../../shell/Panels';
 import { useRights } from '../../shell/useRights';
 import { PageHead } from '../../ui/PageHead';
 import { useToasts } from '../../ui/toasts';
-import { createDataset, datasetsKey, upload, type DatasetDetails, type Progress } from './api';
+import { createDataset, datasetsKey, size, upload, type DatasetDetails, type Progress } from './api';
 import { DetailsForm } from './DetailsForm';
 import { FilePicker } from './FilePicker';
 import { OneDrivePanel } from './OneDrivePanel';
@@ -28,13 +28,20 @@ function SourcePicker({
   offered: readonly Source[];
   onChange: (source: Source) => void;
 }) {
+  if (offered.length < 2) {
+    return null;
+  }
   return (
-    <fieldset className="flex flex-wrap gap-4 text-sm">
-      <legend className="mb-2 text-xs font-semibold text-ink">Where are the files?</legend>
+    <fieldset className="flex flex-wrap gap-2 text-sm">
+      <legend className="mb-3 text-sm font-medium text-ink">Where are the files?</legend>
       {offered.map((choice) => (
-        <label key={choice} className="flex items-center gap-2">
+        <label
+          key={choice}
+          className="flex cursor-pointer items-center gap-2.5 rounded-pill bg-bg px-4 py-2.5 text-ink shadow-cell has-checked:bg-tint"
+        >
           <input
             type="radio"
+            className="accent-action"
             name="source"
             value={choice}
             checked={source === choice}
@@ -89,9 +96,9 @@ export default function NewDatasetPage() {
     <>
       <PageHead
         title="Add a dataset"
-        subtitle="Choose where the files come from, say what they are and who may see them. The files are checked and kept on the studio's storage."
+        subtitle="Choose the files, say what they are and who may see them."
       />
-      <div className="mt-4 flex flex-col gap-4">
+      <div className="flex flex-col gap-8">
         <SourcePicker source={source} offered={offered} onChange={setSource} />
         {source === 'onedrive' ? <OneDrivePanel /> : null}
         {source === 'kaggle' ? <DatasetsPanels /> : null}
@@ -107,6 +114,12 @@ export default function NewDatasetPage() {
             }
             busy={add.isPending}
             ready={files.length > 0}
+            facts={[
+              {
+                label: 'Files',
+                value: files.length === 0 ? 'None chosen' : `${String(files.length)}, ${size(files.reduce((sum, file) => sum + file.size, 0))}`,
+              },
+            ]}
             failure={add.error?.message}
             onSubmit={(details) => {
               add.mutate(details);

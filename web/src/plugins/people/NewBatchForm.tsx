@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
@@ -9,7 +9,8 @@ import { cohortsQuery, createCohort } from './api';
 
 const years = [1, 2, 3, 4, 5].map((year) => ({ value: String(year), label: `Year ${String(year)}` }));
 
-export function NewBatchForm() {
+export function NewBatchForm({ onClose }: { onClose: () => void }) {
+  const form = useRef<HTMLFormElement>(null);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const show = useToasts((state) => state.show);
@@ -29,6 +30,10 @@ export function NewBatchForm() {
     },
   });
 
+  useEffect(() => {
+    form.current?.querySelector('input')?.focus();
+  }, []);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     create.mutate();
@@ -36,7 +41,7 @@ export function NewBatchForm() {
 
   return (
     <Panel title="New batch">
-      <form aria-label="New batch" onSubmit={submit} className="grid gap-3 md:grid-cols-[2fr_2fr_1fr_auto] md:items-end">
+      <form ref={form} aria-label="New batch" onSubmit={submit} className="grid gap-x-4 gap-y-5 md:grid-cols-[2fr_2fr_1fr] md:items-start">
         <Field label="Name" error={create.error?.message}>
           {(control) => (
             <TextInput
@@ -74,9 +79,14 @@ export function NewBatchForm() {
             />
           )}
         </Field>
-        <Button type="submit" variant="primary" disabled={create.isPending}>
-          {create.isPending ? 'Creating batch' : 'Create batch'}
-        </Button>
+        <div className="flex justify-end gap-2 md:col-span-3">
+          <Button onClick={onClose} disabled={create.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={create.isPending}>
+            {create.isPending ? 'Creating batch' : 'Create batch'}
+          </Button>
+        </div>
       </form>
     </Panel>
   );

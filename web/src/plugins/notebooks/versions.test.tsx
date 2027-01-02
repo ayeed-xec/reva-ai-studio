@@ -139,7 +139,7 @@ describe('my notebooks', () => {
     );
     renderStudio({ plugins, nav: studentNav, path: '/notebooks' });
 
-    const table = await screen.findByRole('table', { name: 'Your notebooks' });
+    const table = await screen.findByRole('list', { name: 'Your notebooks' });
     expect(within(table).getByText('Fine-tuning a small transformer')).toBeInTheDocument();
     expect(within(table).getByText('3 versions')).toBeInTheDocument();
     expect(within(table).getByText('A lab that is closed now')).toBeInTheDocument();
@@ -170,7 +170,7 @@ describe('notebook versions', () => {
   it('lists_versions_in_plain_words_with_open_and_compare', async () => {
     const { user } = renderStudio({ plugins, nav: studentNav, path: `/notebooks/${lab}` });
 
-    const table = await screen.findByRole('table', { name: /Saved versions of your notebook/ });
+    const table = await screen.findByRole('list', { name: /Saved versions of your notebook/ });
     expect(within(table).getByText('before trying a bigger learning rate')).toBeInTheDocument();
     expect(within(table).getByText('Saved by you')).toBeInTheDocument();
     expect(within(table).getByText('Automatic: submitted for grading')).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe('notebook versions', () => {
     const picks = within(table).getAllByRole('checkbox', { name: /to compare/ });
     await user.click(nth(picks, 0));
     await user.click(nth(picks, 2));
-    expect(screen.getByRole('link', { name: 'Compare the two picked versions' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Compare the two picked' })).toHaveAttribute(
       'href',
       `/notebooks/${lab}/compare?older=${oldest.id}&newer=${newest.id}`,
     );
@@ -218,7 +218,7 @@ describe('notebook versions', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save version' }));
 
     expect(await screen.findByText('Saved a version of your notebook.')).toBeInTheDocument();
-    expect(sent).toEqual({ note: 'before trying a bigger learning rate', notebook: null });
+    expect(sent).toEqual({ note: 'before trying a bigger learning rate', notebook: null, automatic: false });
     expect(screen.queryByRole('dialog', { name: 'Save version' })).not.toBeInTheDocument();
   });
 
@@ -262,7 +262,7 @@ describe('notebook versions', () => {
     const { user } = renderStudio({ plugins, nav: studentNav, path: `/notebooks/${lab}` });
 
     await user.click(await screen.findByRole('button', { name: 'Start' }));
-    const table = await screen.findByRole('table', { name: /Saved versions of your notebook/ });
+    const table = await screen.findByRole('list', { name: /Saved versions of your notebook/ });
     const restore = nth(within(table).getAllByRole('button', { name: /^Restore/ }), 1);
     await screen.findByRole('button', { name: 'Save version' });
     expect(restore).toBeEnabled();
@@ -292,7 +292,7 @@ describe('notebook versions', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Start' }));
     await screen.findByRole('button', { name: 'Save version' });
-    const table = screen.getByRole('table', { name: /Saved versions of your notebook/ });
+    const table = screen.getByRole('list', { name: /Saved versions of your notebook/ });
     await user.click(nth(within(table).getAllByRole('button', { name: /^Restore/ }), 0));
     const dialog = await screen.findByRole('dialog', { name: 'Restore this version?' });
     await user.click(within(dialog).getByRole('button', { name: 'Restore this version' }));
@@ -307,7 +307,7 @@ describe('notebook versions', () => {
     await user.click(await screen.findByRole('button', { name: 'Start' }));
     expect(await screen.findByTitle('Notebook for Arrays with NumPy')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save version' })).not.toBeInTheDocument();
-    const table = screen.getByRole('table', { name: /Saved versions of your notebook/ });
+    const table = screen.getByRole('list', { name: /Saved versions of your notebook/ });
     expect(within(table).getAllByRole('button', { name: /^Restore/ })[0]).toBeDisabled();
   });
 });

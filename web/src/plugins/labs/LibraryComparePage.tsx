@@ -12,7 +12,7 @@ import { libraryLabPath, versionParam } from './libraryLabels';
 
 function FileLine({ label, changed }: { label: string; changed: boolean }) {
   return (
-    <li className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-2 last:border-b-0">
+    <li className="flex items-center justify-between gap-3 px-6 py-2.5">
       <span>{label}</span>
       {changed ? <Pill tone="info">Changed</Pill> : <Pill tone="neutral">Unchanged</Pill>}
     </li>
@@ -23,10 +23,10 @@ function Comparison({ comparison }: { comparison: LibraryComparison }) {
   const from = `Version ${String(comparison.from)}`;
   const to = `Version ${String(comparison.to)}`;
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHead
         title={`What changed in ${comparison.title}`}
-        subtitle={`${comparison.id} · library version ${String(comparison.from)} compared with version ${String(comparison.to)}`}
+        subtitle={`${comparison.id}, library version ${String(comparison.from)} compared with version ${String(comparison.to)}`}
         actions={
           <>
             <ButtonLink to={libraryLabPath(comparison.id, comparison.from)}>{`Preview version ${String(comparison.from)}`}</ButtonLink>
@@ -38,7 +38,6 @@ function Comparison({ comparison }: { comparison: LibraryComparison }) {
         {comparison.changes.length === 0 ? (
           <p className="text-sm text-muted">The lab details are the same in both versions.</p>
         ) : (
-          <div className="p-4">
             <Table
               caption="Changed lab details"
               rows={comparison.changes}
@@ -49,7 +48,6 @@ function Comparison({ comparison }: { comparison: LibraryComparison }) {
                 { header: to, cell: (change) => <span className="whitespace-pre-wrap">{change.after}</span> },
               ]}
             />
-          </div>
         )}
       </Panel>
       <Panel title="Files" flush>
@@ -62,15 +60,14 @@ function Comparison({ comparison }: { comparison: LibraryComparison }) {
       <Panel title="Your labs are not changed">
         <div className="flex flex-col gap-3 text-sm text-text">
           <p>
-            Nothing is overwritten. A lab you copied from the library stays exactly as it is, including what your
-            students already have.
+            Nothing is overwritten. A lab you copied stays exactly as it is, including what your students already have.
           </p>
           <p>To adopt version {comparison.to}, either:</p>
           <ul className="list-disc pl-5">
             <li>open your lab, start a new version, and upload the new files there, or</li>
             <li>use library version {comparison.to} as a new lab.</li>
           </ul>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <ButtonLink to="/teaching/labs">Your labs</ButtonLink>
             <ButtonLink variant="primary" to={libraryLabPath(comparison.id, comparison.to)}>
               {`Use version ${String(comparison.to)} as a new lab`}
@@ -78,7 +75,7 @@ function Comparison({ comparison }: { comparison: LibraryComparison }) {
           </div>
         </div>
       </Panel>
-    </div>
+    </>
   );
 }
 

@@ -22,23 +22,25 @@ import {
 
 function PlanSummary({ plan }: { plan: LabPlan }) {
   const { decision } = plan;
+  const facts = [
+    ["Groups", String(plan.groups)],
+    ["Turn", `${String(plan.turnMinutes)} min`],
+    ["Working time", `${String(plan.workingMinutes)} min`],
+    ["GPU seats", String(plan.seats)],
+    ["Students a share", String(plan.studentsPerShare)],
+    ["GPU minutes a student needs", String(plan.gpuMinutesPerStudent)],
+  ] as const;
   return (
-    <div className="flex flex-col gap-2 text-sm">
-      <dl className="grid grid-cols-2 gap-1 sm:grid-cols-4">
-        <dt className="text-muted">Groups</dt>
-        <dd>{plan.groups}</dd>
-        <dt className="text-muted">Turn</dt>
-        <dd>{plan.turnMinutes} min</dd>
-        <dt className="text-muted">Working</dt>
-        <dd>{plan.workingMinutes} min</dd>
-        <dt className="text-muted">GPU seats</dt>
-        <dd>{plan.seats}</dd>
-        <dt className="text-muted">Students a share</dt>
-        <dd>{plan.studentsPerShare}</dd>
-        <dt className="text-muted">GPU minutes a student needs</dt>
-        <dd>{plan.gpuMinutesPerStudent}</dd>
+    <div className="flex flex-col gap-4 text-sm">
+      <dl className="grid grid-cols-2 gap-4 rounded-box bg-side p-4 sm:grid-cols-3">
+        {facts.map(([label, value]) => (
+          <div key={label} className="flex flex-col gap-0.5">
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className="text-base font-medium text-ink tabular-nums">{value}</dd>
+          </div>
+        ))}
       </dl>
-      <p className="font-semibold">{describeDecision(decision)}</p>
+      <p className="font-medium text-ink">{describeDecision(decision)}</p>
       {decision.outcome === "alternatives" ? (
         <ul aria-label="Alternatives" className="list-disc pl-5">
           {(decision.options ?? []).map((option, index) => (
@@ -199,7 +201,7 @@ export function LabPlanDialog({
     <Dialog
       wide
       title={`Plan ${title}`}
-      description="This changes this session only; other weeks of a timetable keep their own plan. Choose how many students share a GPU, how many groups rotate and how long each turn lasts. Empty fields keep the automatic value. Students whose turn moves are told."
+      description="Changes this session only. Other weeks of a timetable keep their own plan. Students whose turn moves are told."
       onClose={onClose}
     >
       <QueryStatus

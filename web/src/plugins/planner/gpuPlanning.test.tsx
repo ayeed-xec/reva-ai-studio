@@ -77,6 +77,7 @@ describe('GPU and planning settings', () => {
     expect(meter).toHaveAttribute('value', '2');
     expect(meter).toHaveAttribute('max', '2');
 
+    await user.click(screen.getByRole('button', { name: 'Add a GPU' }));
     await user.type(screen.getByLabelText('GPU name'), 'lab-b');
     await user.type(screen.getByLabelText('Node'), 'node-1');
     await user.clear(screen.getByLabelText('GPU number on the node'));

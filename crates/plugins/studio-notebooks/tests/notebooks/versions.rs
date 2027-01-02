@@ -615,3 +615,103 @@ async fn keeps_a_submitted_notebook_as_an_automatic_version() -> TestResult {
     assert_eq!(versions[0]["automatic"], true);
     Ok(())
 }
+
+async fn autosave(studio: &Studio, text: &str) -> Result<Reply, Failure> {
+    studio
+        .call(
+            Method::POST,
+            &versions_of(YEAR_ONE),
+            Some(&json!({ "notebook": text, "automatic": true })),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn automatic_saves_never_push_out_the_latest_hand_in_or_the_students_own_saves() -> TestResult
+{
+    let studio = studio_with(None, true, vec![Box::new(Submitter)]).await?;
+    saved(&studio, "mine", &notebook("mine")).await?;
+    let key = BlobKey::new("grading/submissions/s1/submitted.ipynb")?;
+    studio
+        .files
+        .put(&key, notebook("handed in").into_bytes())
+        .await?;
+    let submitter = studio
+        .student
+        .clone()
+        .granted_on(SUBMIT, Scope::Batch(BATCH));
+    studio
+        .call_as(
+            &submitter,
+            Method::POST,
+            "/api/submitter/submit",
+            Some(&json!(key.as_str())),
+        )
+        .await?;
+    for _ in 0..50 {
+        if listed(&studio).await?.len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    for number in 1..=25 {
+        let reply = autosave(&studio, &notebook(&format!("auto {number}"))).await?;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        assert_eq!(reply.json()?["automatic"], true);
+    }
+
+    let versions = listed(&studio).await?;
+    assert_eq!(versions.len(), 20);
+    let kinds = field(&versions, "kind");
+    assert!(kinds.contains(&"submitted"), "{kinds:?}");
+    assert!(field(&versions, "note").contains(&"mine"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_save_identical_to_the_newest_is_answered_without_storing_it_again() -> TestResult {
+    let studio = studio(None, true).await?;
+    let first = autosave(&studio, &notebook("same")).await?;
+    let again = autosave(&studio, &notebook("same")).await?;
+    let by_hand = save(&studio, "before the exam", &notebook("same")).await?;
+    let after = autosave(&studio, &notebook("same")).await?;
+    let versions = listed(&studio).await?;
+
+    assert_eq!(first.status, StatusCode::CREATED);
+    for reply in [&again, &by_hand, &after] {
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json()?["id"], first.json()?["id"]);
+    }
+    assert_eq!(versions.len(), 1);
+    assert_eq!(versions[0]["note"], "before the exam");
+    assert_eq!(versions[0]["automatic"], false);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_learner_whose_batch_does_not_take_the_lab_cannot_open_its_notebook() -> TestResult {
+    let studio = studio(None, true).await?;
+    let learner = [OPEN, Permission::new("labs.open")];
+    let (inside, outside) = (
+        studio.person("Meera Iyer", learner).await?,
+        studio.person("Left Early", learner).await?,
+    );
+    studio.roster.enrol(
+        BatchId::from_uuid(BATCH),
+        RosterEntry {
+            roll_number: "R1".to_owned(),
+            display_name: "Meera Iyer".to_owned(),
+            email: "meera.iyer@example.edu".to_owned(),
+            person: Some(PersonId::from_uuid(inside.user().as_uuid())),
+        },
+    );
+    let page = format!("/api/notebooks/labs/{YEAR_ONE}");
+
+    let opened = studio.call_as(&inside, Method::GET, &page, None).await?;
+    let refused = studio.call_as(&outside, Method::GET, &page, None).await?;
+
+    assert_eq!(opened.status, StatusCode::OK, "{}", opened.text);
+    assert_eq!(refused.status, StatusCode::NOT_FOUND, "{}", refused.text);
+    Ok(())
+}

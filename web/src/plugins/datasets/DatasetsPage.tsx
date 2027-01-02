@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { DatasetsPanels } from '../../shell/Panels';
 import { QueryStatus } from '../../shell/QueryStatus';
@@ -29,7 +30,7 @@ function ConnectNote() {
   return (
     <p
       role={note.tone === 'err' ? 'alert' : 'status'}
-      className={`rounded-box border border-line px-3 py-2 text-sm ${note.tone === 'ok' ? 'bg-ok-bg text-ok' : 'bg-err-bg text-err'}`}
+      className={`rounded-box px-4 py-3 text-sm ${note.tone === 'ok' ? 'bg-ok-bg text-ok' : 'bg-err-bg text-err'}`}
     >
       {note.text}
     </p>
@@ -44,37 +45,44 @@ function DatasetTable({ caption, datasets }: { caption: string; datasets: readon
       rowKey={(dataset) => dataset.id}
       columns={[
         {
-          header: 'Name',
+          header: 'Dataset',
           cell: (dataset: Dataset) => (
-            <div className="flex flex-col">
-              <Link to={`/datasets/${dataset.id}`} className="font-medium text-action">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <Link to={`/datasets/${dataset.id}`} className="font-medium text-ink no-underline hover:text-action">
                 {dataset.name}
               </Link>
-              <span className="text-xs text-muted">{dataset.description}</span>
+              {dataset.description === '' ? null : (
+                <span className="line-clamp-2 text-xs text-muted">{dataset.description}</span>
+              )}
             </div>
           ),
         },
-        { header: 'Who sees it', cell: (dataset: Dataset) => <Pill>{kindLabels[dataset.kind]}</Pill> },
+        { header: 'Who sees it', cell: (dataset: Dataset) => kindLabels[dataset.kind] },
         { header: 'Added by', cell: (dataset: Dataset) => dataset.owner },
-        { header: 'Size', numeric: true, cell: (dataset: Dataset) => size(dataset.bytes) },
         {
-          header: 'Version',
-          numeric: true,
-          cell: (dataset: Dataset) => (dataset.version === null ? '' : `v${String(dataset.version)}`),
+          header: 'Size',
+          cell: (dataset: Dataset) => (
+            <div className="flex flex-col gap-0.5 whitespace-nowrap">
+              <span>{size(dataset.bytes)}</span>
+              {dataset.version === null ? null : (
+                <span className="text-xs text-muted">{`Version ${String(dataset.version)}`}</span>
+              )}
+            </div>
+          ),
         },
         {
-          header: 'In my notebook',
+          header: 'My notebook',
           cell: (dataset: Dataset) =>
-            dataset.hidden ? <Pill tone="warn">Hidden</Pill> : dataset.in_notebook ? <Pill tone="ok">Added</Pill> : '',
+            dataset.hidden ? <Pill tone="warn">Hidden</Pill> : dataset.in_notebook ? <Pill tone="ok">Added</Pill> : <span className="text-muted">Not added</span>,
         },
       ]}
     />
   );
 }
 
-function Shelf({ datasets, empty }: { datasets: readonly Dataset[]; empty: string }) {
+function Shelf({ datasets, empty, action }: { datasets: readonly Dataset[]; empty: string; action?: ReactNode }) {
   if (datasets.length === 0) {
-    return <EmptyState title="Nothing here yet" detail={empty} />;
+    return <EmptyState title="Nothing here yet" detail={empty} action={action} />;
   }
   return <DatasetTable caption="Datasets" datasets={datasets} />;
 }
@@ -86,18 +94,18 @@ export default function DatasetsPage() {
     <>
       <PageHead
         title="Datasets"
-        subtitle="Data for your notebooks, fine-tuning and training jobs. Add a dataset to your notebook and it appears, read-only, in the datasets folder."
+        subtitle="Data for your notebooks, fine-tuning and training jobs."
         actions={
           <ButtonLink to="/datasets/new" variant="primary">
             Add a dataset
           </ButtonLink>
         }
       />
-      <div className="mt-4 flex flex-col gap-4">
+      <div className="flex flex-col gap-8">
         <ConnectNote />
         <QueryStatus query={list} loading="Loading the datasets" failure="The datasets could not be loaded">
           {({ datasets, storage }) => (
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-8">
               <Tabs
                 label="Datasets"
                 tabs={[
@@ -122,6 +130,7 @@ export default function DatasetsPage() {
                       <Shelf
                         datasets={datasets.filter((dataset) => dataset.you.mine && dataset.kind !== 'reva')}
                         empty="Datasets you add, copy from OneDrive or import from Kaggle appear here. They are private until you share them."
+                        action={<ButtonLink to="/datasets/new">Add a dataset</ButtonLink>}
                       />
                     ),
                   },

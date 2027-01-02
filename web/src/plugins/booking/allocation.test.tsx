@@ -146,16 +146,16 @@ describe('gpu allocation', () => {
     server.use(serveApi(allocationPath, allocation));
     renderStudio({ plugins, nav: adminNav, path });
 
-    const s3 = await screen.findByRole('region', { name: 'S3 · GPU share (24 GB)' });
+    const s3 = await screen.findByRole('region', { name: 'GPU share S3 (24 GB)' });
     expect(s3).toHaveTextContent('Diya Patel');
     expect(s3).toHaveTextContent('In use');
-    expect(screen.getByRole('region', { name: 'S4 · GPU share (24 GB)' })).toHaveTextContent('Unbooked use');
-    expect(screen.getByRole('region', { name: 'T0 · GPU share (96 GB)' })).toHaveTextContent('Shared service');
+    expect(screen.getByRole('region', { name: 'GPU share S4 (24 GB)' })).toHaveTextContent('Unbooked use');
+    expect(screen.getByRole('region', { name: 'GPU share T0 (96 GB)' })).toHaveTextContent('Shared service');
     expect(screen.getByRole('region', { name: 'worker-1' })).toHaveTextContent('Available to book');
     expect(screen.getByText(/worker-2 advertises 1 nvidia.com\/mig-1g.24gb/)).toBeInTheDocument();
     const today = screen.getByRole('table', { name: 'Bookings today' });
     expect(within(today).getAllByRole('row')).toHaveLength(3);
-    expect(within(screen.getByRole('table', { name: 'Standby queue' })).getByText('Meera Iyer')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Waiting list' })).getByText('Meera Iyer')).toBeInTheDocument();
   });
 
   it('stops_and_releases_a_running_session', async () => {
@@ -170,6 +170,8 @@ describe('gpu allocation', () => {
     const { user } = renderStudio({ plugins, nav: adminNav, path });
 
     await user.click(await screen.findByRole('button', { name: 'Stop and release S3' }));
+    expect(released).toBe('');
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop and release it' }));
 
     expect(await screen.findByText('Stopped the session on S3. 40 min of GPU time was charged.')).toBeInTheDocument();
     expect(released).toBe(running.id);
@@ -242,7 +244,7 @@ describe('gpu allocation', () => {
     renderStudio({ plugins, nav: adminNav, path });
 
     expect(await screen.findByRole('heading', { name: 'No GPU has been lent yet' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Let students borrow idle research GPUs' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Let / })).not.toBeInTheDocument();
   });
 
   it('says_when_the_slices_have_not_been_checked_against_the_cluster', async () => {
@@ -264,7 +266,7 @@ describe('gpu allocation', () => {
     );
     renderStudio({ plugins, nav: adminNav, path });
 
-    const slice = await screen.findByRole('region', { name: 'R1 · GPU share (48 GB)' });
+    const slice = await screen.findByRole('region', { name: 'GPU share R1 (48 GB)' });
     expect(within(slice).queryByText(/Not compared/)).not.toBeInTheDocument();
     expect(screen.getAllByText(/Not compared/)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'End expired bookings now' })).toHaveAttribute(

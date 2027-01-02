@@ -5,7 +5,6 @@ import { QueryStatus } from '../../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../../ui/Button';
 import { Field, Select, TextInput } from '../../../ui/Field';
 import { PageHead } from '../../../ui/PageHead';
-import { Panel } from '../../../ui/Panel';
 import { Pill } from '../../../ui/Pill';
 import { Segmented } from '../../../ui/Segmented';
 import { EmptyState } from '../../../ui/states';
@@ -23,6 +22,8 @@ import {
   type ClusterServerFiles,
 } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { Part } from '../Part';
+import { Row, Rows } from '../Rows';
 import { ModelCheckSummary } from './ModelCheck';
 import { ServeStep } from './ServeStep';
 import { UploadSource } from './UploadSource';
@@ -52,6 +53,7 @@ export default function AddModelPage() {
   const files = useQuery(modelFilesQuery);
   const asked = params.get('step');
   const step: Step = isStep(asked) ? asked : 'source';
+  const at = steps.findIndex((each) => each.id === step);
   const folder = params.get('folder') ?? '';
 
   function go(next: { step: Step; tier: string; folder?: string }) {
@@ -66,20 +68,22 @@ export default function AddModelPage() {
     <>
       <PageHead
         title="Add a model"
-        subtitle="Bring a model from Hugging Face or this computer, check its files, serve it on a tier and check that it answers. Nothing here needs SSH or Rancher."
+        subtitle="From Hugging Face or this computer to a model people can chat with."
         actions={<ButtonLink to="/clusterops/models">Back to model files</ButtonLink>}
       />
       <ConsoleLinks />
-      <ol aria-label="Steps to add a model" className="flex flex-wrap gap-2 text-sm">
+      <ol aria-label="Steps to add a model" className="grid grid-cols-2 gap-x-3 gap-y-4 text-sm md:grid-cols-4">
         {steps.map((each, index) => (
           <li
             key={each.id}
             aria-current={each.id === step ? 'step' : undefined}
-            className={
-              each.id === step
-                ? 'rounded-box border border-action px-3 py-1 font-semibold text-action'
-                : 'rounded-box border border-line px-3 py-1 text-muted'
-            }
+            className={`border-t-2 pt-3 ${
+              index === at
+                ? 'border-action font-medium text-ink'
+                : index < at
+                  ? 'border-action/40 text-muted'
+                  : 'border-line text-muted'
+            }`}
           >
             {`${String(index + 1)}. ${each.label}`}
           </li>
@@ -179,9 +183,9 @@ function SourceStep({
 }) {
   const [source, setSource] = useState<'hugging_face' | 'upload'>('hugging_face');
   return (
-    <Panel title="Bring the files">
+    <Part title="Bring the files">
       <div className="flex flex-col gap-4">
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid items-start gap-x-8 gap-y-5 md:grid-cols-2">
           <Field
             label="Tier that will serve it"
             hint={`The files go to every server of the tier: ${servers.map((server) => server.server).join(', ')}.`}
@@ -197,7 +201,7 @@ function SourceStep({
               />
             )}
           </Field>
-          <div className="flex items-end">
+          <div className="flex min-w-0 flex-wrap md:pt-7">
             <Segmented
               label="Where the model comes from"
               value={source}
@@ -215,7 +219,7 @@ function SourceStep({
           <UploadSource tier={tier} gpuGib={files.gpu_memory_gib} onReady={onReady} />
         )}
       </div>
-    </Panel>
+    </Part>
   );
 }
 
@@ -263,8 +267,8 @@ function HuggingFaceSource({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <form aria-label="Download from Hugging Face" onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+    <div className="flex flex-col gap-6">
+      <form aria-label="Download from Hugging Face" onSubmit={submit} className="grid items-start gap-x-8 gap-y-5 md:grid-cols-2">
         <Field label="Hugging Face name" hint="Copy it from the model's page, such as Qwen/Qwen2.5-7B-Instruct.">
           {(control) => (
             <TextInput
@@ -296,8 +300,8 @@ function HuggingFaceSource({
             ? 'A Hugging Face token is saved, so gated models download too. Accept the licence on the model page first.'
             : 'No Hugging Face token is saved, so only public models download. For a gated model, save a token under Administration, Settings, Connections first.'}
         </p>
-        <div>
-          <Button type="submit" variant="primary">
+        <div className="flex justify-end md:col-span-2">
+          <Button type="submit" variant={reviewing ? 'secondary' : 'primary'}>
             Review download
           </Button>
         </div>
@@ -388,38 +392,46 @@ function FilesStep({
   const check = found.map((each) => each.entry?.check ?? null).find((each) => each !== null) ?? null;
   const ready = everywhere && (check === null || check.ready);
   return (
-    <Panel title={`Files of ${folder} on the ${tier} tier`} actions={<Button onClick={onBack}>Back</Button>}>
+    <Part title={`Files of ${folder} on the ${tier} tier`} actions={<Button onClick={onBack}>Back</Button>}>
       <div className="flex flex-col gap-4">
-        <ul aria-label="The folder on each server" className="flex flex-col gap-2 text-sm text-text">
+        <Rows label="The folder on each server">
           {found.map(({ server, entry, transfer }) => (
-            <li key={server.server} className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold">{server.server}</span>
-              {entry === undefined ? <Pill tone="warn">Not there yet</Pill> : <Pill tone="ok">There</Pill>}
-              {entry === undefined ? null : <span>{gigabytes(entry.size_kb * 1024)}</span>}
-              {transfer === undefined ? null : (
+            <Row
+              key={server.server}
+              title={server.server}
+              note={transfer?.note ?? undefined}
+              status={
                 <>
-                  <Pill tone={transferWords[transfer.state].tone}>
-                    {`${transfer.kind === 'download' ? 'Download' : 'Copy'}: ${transferWords[transfer.state].label}`}
-                  </Pill>
-                  {transfer.progress_kb === null ? null : (
-                    <span>{`${gigabytes(transfer.progress_kb * 1024)} so far`}</span>
+                  {entry === undefined ? <Pill tone="warn">Not there yet</Pill> : <Pill tone="ok">There</Pill>}
+                  {transfer === undefined ? null : (
+                    <Pill tone={transferWords[transfer.state].tone}>
+                      {`${transfer.kind === 'download' ? 'Download' : 'Copy'}: ${transferWords[transfer.state].label}`}
+                    </Pill>
                   )}
-                  {transfer.note === null ? null : <span className="text-muted">{transfer.note}</span>}
                 </>
-              )}
-              <Button
-                onClick={() => {
-                  setChange({
-                    kind: 'scan_model_folders',
-                    server: server.server,
-                  });
-                }}
-              >
-                {`Check folder sizes on ${server.server}`}
-              </Button>
-            </li>
+              }
+              facts={
+                <>
+                  {entry === undefined ? null : <span className="block">{gigabytes(entry.size_kb * 1024)}</span>}
+                  {transfer === undefined || transfer.progress_kb === null
+                    ? null
+                    : `${gigabytes(transfer.progress_kb * 1024)} so far`}
+                </>
+              }
+              actions={
+                <Button
+                  size="sm"
+                  aria-label={`Check folder sizes on ${server.server}`}
+                  onClick={() => {
+                    setChange({ kind: 'scan_model_folders', server: server.server });
+                  }}
+                >
+                  Check folder sizes
+                </Button>
+              }
+            />
           ))}
-        </ul>
+        </Rows>
         {change === null ? null : (
           <ChangePanel
             action={change}
@@ -436,10 +448,7 @@ function FilesStep({
         ) : (
           <ModelCheckSummary check={check} gpuGib={files.gpu_memory_gib} />
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" disabled={!ready} onClick={onNext}>
-            Next: serve it
-          </Button>
+        <div className="flex flex-wrap-reverse items-center justify-end gap-3">
           {ready ? null : (
             <span className="text-sm text-muted">
               {everywhere
@@ -449,9 +458,12 @@ function FilesStep({
                   : 'The folder must be on every server of the tier before it can be served.'}
             </span>
           )}
+          <Button variant="primary" disabled={!ready} onClick={onNext}>
+            Next: serve it
+          </Button>
         </div>
       </div>
-    </Panel>
+    </Part>
   );
 }
 
@@ -459,7 +471,7 @@ function CheckStep({ tier, folder }: { tier: string; folder: string }) {
   const answers = useQuery(answersQuery(tier));
   const practice = useQuery(areasQuery).data?.dry_run_only === true;
   return (
-    <Panel
+    <Part
       title={`Check that the ${tier} tier answers`}
       actions={
         <Button
@@ -516,6 +528,6 @@ function CheckStep({ tier, folder }: { tier: string; folder: string }) {
           );
         }}
       </QueryStatus>
-    </Panel>
+    </Part>
   );
 }

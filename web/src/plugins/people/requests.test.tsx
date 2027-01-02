@@ -61,8 +61,8 @@ describe('requests (admin)', () => {
     const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
     expect(await screen.findByRole('heading', { name: 'Approvals', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'GPU hours' })).toBeInTheDocument();
-    const table = await screen.findByRole('table', { name: 'Whole-GPU time requests waiting for a decision' });
+    expect(await screen.findByText('Nothing waiting: GPU hours.')).toBeInTheDocument();
+    const table = await screen.findByRole('list', { name: 'Whole-GPU time requests waiting for a decision' });
     expect(table).toHaveTextContent('Pre-train a 7B model');
     await user.click(within(table).getByRole('button', { name: "Approve Dr Meera Rao's window" }));
 
@@ -78,16 +78,16 @@ describe('requests (admin)', () => {
     );
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByText('No whole-GPU time requests are waiting.')).toBeInTheDocument();
-    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
-    expect(screen.getAllByText('0 waiting').length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByRole('heading', { name: 'Nothing is waiting for you' })).toBeInTheDocument();
+    expect(screen.getByText('New requests appear here. Checked: GPU hours, whole-GPU time.')).toBeInTheDocument();
   });
 
   it('leaves_out_whole_gpu_time_without_the_right_to_decide_it', async () => {
     server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nothing is waiting for you' })).toBeInTheDocument();
+    expect(screen.getByText('New requests appear here. Checked: GPU hours.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Whole-GPU time' })).not.toBeInTheDocument();
   });
 
@@ -101,7 +101,8 @@ describe('requests (admin)', () => {
     );
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nothing is waiting for you' })).toBeInTheDocument();
+    expect(screen.getByText('New requests appear here. Checked: GPU hours.')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: 'Whole-GPU time' })).not.toBeInTheDocument();
     });
@@ -120,7 +121,8 @@ describe('requests (admin)', () => {
     );
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nothing is waiting for you' })).toBeInTheDocument();
+    expect(screen.getByText('New requests appear here. Checked: GPU hours.')).toBeInTheDocument();
     await waitFor(() => {
       expect(asked).toBe(1);
     });
@@ -140,7 +142,8 @@ describe('requests (admin)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Whole-GPU time' })).toBeInTheDocument();
     expect(await screen.findByText('The requests could not be loaded', {}, { timeout: 8000 })).toBeInTheDocument();
-    expect(screen.getByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+    expect(screen.getByText('Nothing waiting: GPU hours.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Nothing is waiting for you' })).not.toBeInTheDocument();
   }, 15000);
 
   it.each(['/admin/gpu-hours', '/admin/whole-gpu'])('sends_the_old_address_%s_to_requests', async (path) => {
@@ -183,7 +186,7 @@ describe('dataset storage requests (admin)', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    const table = await screen.findByRole('table', { name: 'Dataset storage requests waiting for a decision' });
+    const table = await screen.findByRole('list', { name: 'Dataset storage requests waiting for a decision' });
     expect(table).toHaveTextContent('20 GB more');
     expect(table).toHaveTextContent('1.8 GB of 2.0 GB');
     await user.click(within(table).getByRole('button', { name: "Approve Diya Patel's storage request" }));
@@ -196,7 +199,7 @@ describe('dataset storage requests (admin)', () => {
     server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByRole('heading', { name: 'GPU hours' })).toBeInTheDocument();
+    expect(await screen.findByText('New requests appear here. Checked: GPU hours.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Dataset storage' })).not.toBeInTheDocument();
   });
 });
@@ -269,9 +272,9 @@ describe('model sharing requests (admin)', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    const table = await screen.findByRole('table', { name: "Requests to share researchers' own models" });
+    const table = await screen.findByRole('list', { name: "Requests to share researchers' own models" });
     expect(table).toHaveTextContent('Dr Meera Rao');
-    expect(table).toHaveTextContent('Licence: Apache-2.0');
+    expect(table).toHaveTextContent('LicenceApache-2.0');
     await user.click(within(table).getByRole('button', { name: 'Approve Qwen tutor' }));
     expect(await screen.findByText(/Copying Qwen tutor/)).toBeInTheDocument();
     expect(approved).toBe(true);
@@ -320,7 +323,7 @@ describe('model sharing requests (admin)', () => {
     );
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    const table = await screen.findByRole('table', { name: "Requests to share researchers' own models" });
+    const table = await screen.findByRole('list', { name: "Requests to share researchers' own models" });
     expect(table).toHaveTextContent('Embedding model: it turns text into vectors for search, not chat.');
     expect(table).toHaveTextContent('Too big for the researcher tier: an engine there has 96 GB of GPU memory.');
   });
@@ -329,7 +332,8 @@ describe('model sharing requests (admin)', () => {
     server.use(admin(['people.approve_request']), serveApi('/api/people/grants/approvals', { requests: [] }));
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nothing is waiting for you' })).toBeInTheDocument();
+    expect(screen.getByText('New requests appear here. Checked: GPU hours.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: "Researchers' own models" })).not.toBeInTheDocument();
   });
 });

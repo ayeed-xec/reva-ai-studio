@@ -97,12 +97,13 @@ export function SignInForm({ view }: { view: SignInSettingsView }) {
   }
 
   return (
-    <Panel title="Step 1. Enter the settings">
+    <Panel title="Step 1. Choose the settings">
       <form
         aria-label="Sign-in settings"
         onSubmit={submit}
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
       >
+        <div className="flex">
         <Segmented
           label="How people sign in"
           options={modes}
@@ -111,6 +112,7 @@ export function SignInForm({ view }: { view: SignInSettingsView }) {
             setDraft({ ...draft, mode });
           }}
         />
+        </div>
         {draft.mode === "local" ? (
           <p className="text-sm text-muted">
             People sign in with a username and password that an administrator
@@ -123,7 +125,7 @@ export function SignInForm({ view }: { view: SignInSettingsView }) {
               for people in no mapped group; both are set further down this
               page.
             </p>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
               {text(
                 "tenant_id",
                 "Directory (tenant) ID",
@@ -164,7 +166,10 @@ export function SignInForm({ view }: { view: SignInSettingsView }) {
               ? "Nothing is saved yet."
               : `Draft saved by ${view.draft.saved.saved_by} on ${formatMoment(view.draft.saved.saved_at)}.`}
           </p>
-          <Button type="submit" variant="primary" disabled={save.isPending}>
+          <Button
+            type="submit"
+            variant={view.draft === null ? "primary" : "secondary"}
+            disabled={save.isPending}>
             {save.isPending ? "Saving the draft" : "Save draft"}
           </Button>
         </div>

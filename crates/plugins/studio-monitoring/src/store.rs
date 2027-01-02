@@ -238,7 +238,8 @@ pub(crate) async fn usage_series(
                                  ('1 ' || $4)::interval) AS local
         )
         SELECT to_char(b.day, 'YYYY-MM-DD') AS start,
-               coalesce(extract(epoch FROM sum(least(s.ends, b.closes) - greatest(s.starts, b.opens)))::float8 / 3600, 0)
+               coalesce(extract(epoch FROM sum(least(s.ends, b.closes) - greatest(s.starts, b.opens))
+                                            FILTER (WHERE s.starts IS NOT NULL))::float8 / 3600, 0)
                    AS gpu_hours,
                count(DISTINCT s.user_id) AS people
         FROM monitoring_buckets b

@@ -21,14 +21,14 @@ export function CopyBlock({ label, text }: CopyBlockProps) {
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-ink">{label}</h3>
-        <Button aria-label={`Copy the ${label.toLowerCase()}`} onClick={copy}>
+        <h3 className="text-sm font-medium text-ink">{label}</h3>
+        <Button size="sm" aria-label={`Copy the ${label.toLowerCase()}`} onClick={copy}>
           Copy
         </Button>
       </div>
-      <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-box border border-line bg-side p-3 font-mono text-xs text-ink">
+      <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-box bg-side px-4 py-3 font-mono text-xs text-ink">
         {text}
       </pre>
     </div>

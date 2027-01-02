@@ -42,7 +42,7 @@ const columns: readonly Column<NodeCard>[] = [
         <ol className="m-0 flex list-none flex-col gap-0.5 p-0">
           {node.top_pods.map((pod) => (
             <li key={`${pod.namespace}/${pod.pod}`} className="flex justify-between gap-3">
-              <span className="font-mono text-xs">
+              <span className="min-w-0 font-mono text-xs break-all">
                 {pod.namespace}/{pod.pod}
               </span>
               <span className="font-mono text-xs tabular-nums">{gibibytes(pod.memory_bytes)}</span>
@@ -56,8 +56,8 @@ const columns: readonly Column<NodeCard>[] = [
 function Nodes({ overview }: { overview: MonitoringOverview }) {
   if (overview.nodes.length === 0) {
     return (
-      <p className="text-sm text-muted">
-        Prometheus has no node readings, so memory and CPU per node are not known.
+      <p className="px-6 pb-4 text-sm text-muted">
+        The metrics service has no node readings, so memory and CPU per node are not known.
       </p>
     );
   }
@@ -80,7 +80,7 @@ export function NodesPanel() {
     return null;
   }
   return (
-    <Panel title="Nodes">
+    <Panel title="Nodes" flush>
       <Nodes overview={data} />
     </Panel>
   );

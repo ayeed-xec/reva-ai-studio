@@ -64,7 +64,7 @@ function Diff({ file }: { file: LibraryFileChange }) {
   return (
     <pre
       aria-label={`${fileLabels[file.name]} changes`}
-      className="overflow-x-auto rounded-box border border-line bg-bg p-2 font-mono text-xs"
+      className="overflow-x-auto rounded-box bg-side p-4 font-mono text-xs"
     >
       {file.diff.map((line, index) =>
         line.kind === 'skipped' ? (
@@ -110,8 +110,11 @@ function Event({
     <li className="flex flex-col gap-3 border-b border-line py-4 last:border-b-0">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-col gap-0.5">
-          <h3 className="text-sm font-semibold text-ink">{headline(event)}</h3>
-          <p className="text-xs text-muted">{`${who(event)} · ${formatMoment(event.at)}`}</p>
+          <h3 className="text-base font-medium text-ink">{headline(event)}</h3>
+          <p className="flex flex-wrap gap-x-4 text-sm text-muted">
+            <span>{who(event)}</span>
+            <span>{formatMoment(event.at)}</span>
+          </p>
         </div>
         {restore === null ? null : (
           <Button disabled={restore.pending} onClick={restore.onClick}>

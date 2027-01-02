@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Field, Select, TextInput } from '../../ui/Field';
 import { Pill } from '../../ui/Pill';
 import { MentorDetailsLine } from './MentorDetails';
@@ -19,6 +20,7 @@ import {
   type TeacherRole,
 } from './api';
 import { roleLabel } from './describe';
+import { fromStudioInput, STUDIO_TIME_ZONE } from '../../ui/formatDate';
 
 interface Appointment {
   member: FacultyMember;
@@ -32,10 +34,10 @@ const roleOptions = [
 ];
 
 function endOfDay(value: string) {
-  return value === '' ? null : new Date(`${value}T23:59`).toISOString();
+  return value === '' ? null : fromStudioInput(`${value}T23:59`);
 }
 
-const day = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+const day = new Intl.DateTimeFormat('en-IN', { timeZone: STUDIO_TIME_ZONE, day: 'numeric', month: 'short' });
 
 function useFacultyChanges(cohort: CohortSummary) {
   const queryClient = useQueryClient();
@@ -80,7 +82,7 @@ function AssignForm({ cohort, members, onAssign, pending, error }: AssignFormPro
   const [until, setUntil] = useState('');
   const available = members.filter((member) => !cohort.faculty.some((teacher) => teacher.id === member.id));
   if (members.length === 0) {
-    return <p className="text-sm text-muted">No faculty member has signed in yet. Faculty appear here after their first sign-in, then you can add them.</p>;
+    return <p className="text-sm text-muted">No faculty member has signed in yet. You can add them after their first sign-in.</p>;
   }
   if (available.length === 0) {
     return <p className="text-sm text-muted">Every faculty member who has signed in is already on this batch.</p>;
@@ -97,8 +99,8 @@ function AssignForm({ cohort, members, onAssign, pending, error }: AssignFormPro
   }
 
   return (
-    <form aria-label={`Assign faculty to ${cohort.name}`} onSubmit={submit} className="flex flex-wrap items-end gap-3">
-      <div className="min-w-60 flex-1">
+    <form aria-label={`Assign faculty to ${cohort.name}`} onSubmit={submit} className="grid items-start gap-x-4 gap-y-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_11rem_auto]">
+      <div className="min-w-0">
         <Field label="Faculty member" error={error}>
           {(control) => (
             <Select
@@ -115,7 +117,7 @@ function AssignForm({ cohort, members, onAssign, pending, error }: AssignFormPro
           )}
         </Field>
       </div>
-      <div className="min-w-60 flex-1">
+      <div className="min-w-0">
         <Field label="What will they do?">
           {(control) => (
             <Select
@@ -129,7 +131,7 @@ function AssignForm({ cohort, members, onAssign, pending, error }: AssignFormPro
           )}
         </Field>
       </div>
-      <div className="min-w-40">
+      <div className="min-w-0">
         <Field label="Until (optional)" hint="For a substitute.">
           {(control) => (
             <TextInput
@@ -143,9 +145,11 @@ function AssignForm({ cohort, members, onAssign, pending, error }: AssignFormPro
           )}
         </Field>
       </div>
-      <Button type="submit" variant="primary" disabled={chosen === '' || pending}>
-        {pending ? 'Adding' : 'Add to this batch'}
-      </Button>
+      <div className="flex justify-end xl:pt-7.5">
+        <Button type="submit" variant="primary" disabled={chosen === '' || pending}>
+          {pending ? 'Adding' : 'Add to this batch'}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -155,32 +159,36 @@ export function FacultyPanel({ cohort }: { cohort: CohortSummary }) {
   const { assign, unassign } = useFacultyChanges(cohort);
   return (
     <Panel title="Teachers">
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-6">
         {cohort.faculty.length === 0 ? (
           <p className="text-sm text-text">
             No one teaches this batch yet. Add a teacher below; until then, no faculty member sees this batch.
           </p>
         ) : (
-          <ul aria-label={`Teachers of ${cohort.name}`} className="flex flex-col divide-y divide-line">
+          <ul aria-label={`Teachers of ${cohort.name}`} className="flex flex-col divide-y divide-line/70">
             {cohort.faculty.map((member) => (
-              <li key={member.id} className="flex items-center justify-between gap-3 py-2">
-                <span className="flex items-center gap-2 text-sm text-ink">
+              <li key={member.id} className="flex items-center justify-between gap-3 py-3">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-base font-medium text-ink">
                   {member.display_name}
                   <Pill tone={member.role === 'teacher' ? 'ok' : 'info'}>{roleLabel(member)}</Pill>
                   {member.until === null ? null : (
-                    <span className="text-xs text-muted">{`until ${day.format(new Date(member.until))}`}</span>
+                    <span className="text-sm font-normal text-muted">{`until ${day.format(new Date(member.until))}`}</span>
                   )}
                   {member.role === 'teacher' ? <MentorDetailsLine user={member.id} /> : null}
                 </span>
-                <Button
+                <ConfirmButton
                   aria-label={`Remove ${member.display_name} from ${cohort.name}`}
                   disabled={unassign.isPending}
-                  onClick={() => {
+                  title={`Remove ${member.display_name}?`}
+                  detail={`They will no longer see the students, labs and grades of ${cohort.name}. You can add them again.`}
+                  confirm="Remove"
+                  danger
+                  onConfirm={() => {
                     unassign.mutate(member);
                   }}
                 >
                   Remove
-                </Button>
+                </ConfirmButton>
               </li>
             ))}
           </ul>

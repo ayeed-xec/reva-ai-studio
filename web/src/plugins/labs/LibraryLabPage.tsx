@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
+import { topicOf } from '../../shell/programme';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { useRights } from '../../shell/useRights';
 import { Button, ButtonLink } from '../../ui/Button';
@@ -22,6 +23,9 @@ import {
   type LibraryManifest,
 } from './libraryApi';
 import { libraryComparePath, trackLabels, versionParam, yearLabel } from './libraryLabels';
+import { CoverThumb } from './CoverThumb';
+import { deviceOf } from './labFilters';
+import { useLabCovers } from './useLabCovers';
 import { NotebookPreview } from './NotebookPreview';
 import { LibraryLabEditor } from './LibraryLabEditor';
 import { LibraryLabHistory } from './LibraryLabHistory';
@@ -31,7 +35,7 @@ import { UseLibraryLabForm } from './UseLibraryLabForm';
 function Detail({ term, children }: { term: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-semibold text-muted">{term}</dt>
+      <dt className="text-sm text-muted">{term}</dt>
       <dd className="text-sm text-text">{children}</dd>
     </div>
   );
@@ -44,7 +48,7 @@ function About({ manifest }: { manifest: LibraryManifest }) {
         <Detail term="Courses">{manifest.courses.length === 0 ? 'None listed' : manifest.courses.join(', ')}</Detail>
         <Detail term="Program">{manifest.program}</Detail>
         <Detail term="Year">{yearLabel(manifest.year)}</Detail>
-        <Detail term="Track">{trackLabels[manifest.track]}</Detail>
+        <Detail term="Runs on">{deviceOf(manifest.id) ?? trackLabels[manifest.track]}</Detail>
         <Detail term="Domain">{manifest.domain}</Detail>
         <Detail term="Modality">{manifest.modality}</Detail>
         <Detail term="Level">{manifest.level}</Detail>
@@ -64,25 +68,25 @@ function About({ manifest }: { manifest: LibraryManifest }) {
 function Task({ manifest }: { manifest: LibraryManifest }) {
   return (
     <Panel title="What students do">
-      <div className="flex flex-col gap-4 text-sm text-text">
-        <section aria-label="Objective" className="flex flex-col gap-1">
-          <h3 className="text-sm font-semibold text-ink">Objective</h3>
+      <div className="flex flex-col gap-6 text-base text-text">
+        <section aria-label="Objective" className="flex flex-col gap-2">
+          <h3 className="text-base font-medium text-ink">Objective</h3>
           <p className="whitespace-pre-wrap">{manifest.objective}</p>
         </section>
-        <section aria-label="Steps" className="flex flex-col gap-1">
-          <h3 className="text-sm font-semibold text-ink">Steps</h3>
+        <section aria-label="Steps" className="flex flex-col gap-2">
+          <h3 className="text-base font-medium text-ink">Steps</h3>
           {manifest.steps.length === 0 ? (
             <p className="text-muted">No steps are listed.</p>
           ) : (
-            <ol className="list-decimal pl-5">
+            <ol className="flex list-decimal flex-col gap-1.5 pl-5">
               {manifest.steps.map((step, index) => (
                 <li key={String(index)}>{step}</li>
               ))}
             </ol>
           )}
         </section>
-        <section aria-label="Expected output" className="flex flex-col gap-1">
-          <h3 className="text-sm font-semibold text-ink">Expected output</h3>
+        <section aria-label="Expected output" className="flex flex-col gap-2">
+          <h3 className="text-base font-medium text-ink">Expected output</h3>
           <p className="whitespace-pre-wrap">{manifest.expected_output}</p>
         </section>
       </div>
@@ -97,9 +101,9 @@ function Assessment({ manifest }: { manifest: LibraryManifest }) {
     { key: 'total', criterion: 'Total', points: total, total: true },
   ];
   return (
-    <Panel title="Assessment">
+    <Panel title="Assessment" flush>
       {manifest.assessment.length === 0 ? (
-        <p className="text-sm text-muted">No marking scheme is listed for this lab.</p>
+        <p className="px-6 pb-4 text-sm text-muted">No marking scheme is listed for this lab.</p>
       ) : (
         <Table
           caption="Assessment"
@@ -127,7 +131,7 @@ function Dataset({ lab }: { lab: LibraryLabVersion }) {
       {dataset === null ? (
         <p className="text-sm text-muted">This lab does not use a shared dataset.</p>
       ) : (
-        <div className="flex flex-col gap-2 text-sm text-text">
+        <div className="flex flex-col gap-4 text-sm text-text">
           <dl className="grid gap-3 sm:grid-cols-2">
             <Detail term="Name">{dataset.name}</Detail>
             <Detail term="Licence">{dataset.licence}</Detail>
@@ -164,8 +168,7 @@ function Contents({ lab }: { lab: LibraryLabVersion }) {
           <li>{lab.has_checks ? 'Includes hidden grading checks' : 'No grading checks are included'}</li>
         </ul>
         <p className="text-muted">
-          The solution and hidden checks are for faculty and grading. Students never see them, and this preview does not
-          show them.
+          Students never see the solution or the hidden checks, and this preview does not show them.
         </p>
       </div>
     </Panel>
@@ -182,7 +185,7 @@ function Starter({ lab }: { lab: LibraryLabVersion }) {
         </p>
       ) : (
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted">This is what students see when they open the lab. It is read-only here.</p>
+          <p className="text-sm text-muted">What students see when they open the lab. Read-only here.</p>
           <NotebookPreview notebook={lab.starter} />
         </div>
       )}
@@ -197,8 +200,8 @@ function VersionPicker({ lab }: { lab: LibraryLabVersion }) {
   }
   const earlier = lab.versions.filter((version) => version < lab.version).at(-1);
   return (
-    <div className="flex flex-wrap items-end gap-3">
-      <div className="w-56">
+    <div className="flex flex-col items-start gap-3">
+      <div className="w-full">
         <Field label="Library version">
           {(control) => (
             <Select
@@ -229,6 +232,7 @@ function Preview({ lab }: { lab: LibraryLabVersion }) {
   const { manifest } = lab;
   const rights = useRights();
   const [, setSearch] = useSearchParams();
+  const cover = useLabCovers()(lab.id);
   const [editing, setEditing] = useState(false);
   const canEdit = rights.everywhere('labs.edit_library') && lab.version === lab.latest_version;
   const canTry = rights.everywhere('labs.edit_library') && manifest.status === 'ready';
@@ -237,51 +241,66 @@ function Preview({ lab }: { lab: LibraryLabVersion }) {
     setSearch({ version: String(version) });
   };
   const details = (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {manifest.status === 'planned' ? <Pill tone="warn">Planned</Pill> : <Pill tone="ok">Ready</Pill>}
-        {lab.hidden ? <Pill tone="neutral">Hidden from faculty</Pill> : null}
-        {lab.hidden ? (
-          <span className="text-sm text-muted">Only administrators can see this lab until it is shown again.</span>
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
+      <aside className="flex min-w-0 flex-col gap-6 rounded-lg bg-bg p-6 shadow-cell lg:sticky lg:top-6 lg:order-last">
+        <UseLibraryLabForm key={`${lab.id}-${String(lab.version)}`} lab={lab} />
+        <VersionPicker lab={lab} />
+      </aside>
+      <div className="flex min-w-0 flex-col gap-6">
+        <Task manifest={manifest} />
+        {canTry ? (
+          <TrialPanel
+            key={`trial-${lab.id}-${String(lab.version)}`}
+            source={{ kind: 'library', id: lab.id, version: lab.version }}
+          />
         ) : null}
+        <Assessment manifest={manifest} />
+        <Dataset lab={lab} />
+        <Contents lab={lab} />
+        <About manifest={manifest} />
+        <Starter lab={lab} />
       </div>
-      <VersionPicker lab={lab} />
-      <UseLibraryLabForm key={`${lab.id}-${String(lab.version)}`} lab={lab} />
-      {canTry ? (
-        <TrialPanel
-          key={`trial-${lab.id}-${String(lab.version)}`}
-          source={{ kind: 'library', id: lab.id, version: lab.version }}
-        />
-      ) : null}
-      <Task manifest={manifest} />
-      <About manifest={manifest} />
-      <Assessment manifest={manifest} />
-      <Dataset lab={lab} />
-      <Contents lab={lab} />
-      <Starter lab={lab} />
     </div>
   );
   return (
-    <div className="flex flex-col gap-4">
-      <PageHead
-        title={manifest.title}
-        subtitle={`${lab.id} · library version ${String(lab.version)} · added ${formatMoment(lab.uploaded_at)}`}
-        actions={
-          <>
-            {canEdit && !editing ? (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  setEditing(true);
-                }}
-              >
-                Edit
-              </Button>
-            ) : null}
-            <ButtonLink to="/teaching/library">Back to the library</ButtonLink>
-          </>
-        }
-      />
+    <>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <div className="aspect-[16/10] w-36 shrink-0 overflow-hidden rounded-lg">
+          <CoverThumb cover={cover} title={manifest.title} />
+        </div>
+        <div className="flex min-w-0 flex-1 basis-72 flex-col gap-3">
+          <PageHead
+            title={manifest.title}
+            subtitle={topicOf(lab.id)?.topic ?? manifest.domain}
+            actions={
+              <>
+                <ButtonLink to="/teaching/library">All library labs</ButtonLink>
+                {canEdit && !editing ? (
+                  <Button
+                    onClick={() => {
+                      setEditing(true);
+                    }}
+                  >
+                    Edit
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+            <span>{lab.id}</span>
+            <span>{deviceOf(lab.id) ?? trackLabels[manifest.track]}</span>
+            <span>{manifest.level}</span>
+            <span>{manifest.time}</span>
+            <span>{`Version ${String(lab.version)}, added ${formatMoment(lab.uploaded_at)}`}</span>
+            {manifest.status === 'planned' ? <Pill tone="warn">Planned</Pill> : null}
+            {lab.hidden ? <Pill tone="neutral">Hidden from faculty</Pill> : null}
+          </div>
+          {lab.hidden ? (
+            <p className="text-sm text-muted">Only administrators can see this lab until it is shown again.</p>
+          ) : null}
+        </div>
+      </div>
       {editing ? (
         <LibraryLabEditor
           lab={lab}
@@ -301,7 +320,7 @@ function Preview({ lab }: { lab: LibraryLabVersion }) {
           ]}
         />
       )}
-    </div>
+    </>
   );
 }
 

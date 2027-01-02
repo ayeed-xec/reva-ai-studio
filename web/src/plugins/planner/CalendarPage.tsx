@@ -1,86 +1,108 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { ReasonDialog } from '../../ui/Dialog';
-import { Field, TextInput } from '../../ui/Field';
+import { Icon } from '../../ui/Icon';
 import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
-import { Table } from '../../ui/Table';
+import { studioDayAfter } from '../../ui/formatDate';
+import { BlockTimeDialog } from './BlockTimeDialog';
+import { CancelDialog } from './CancelDialog';
 import { LabPlanDialog } from './LabPlanDialog';
-import { EmptyState } from '../../ui/states';
-import {
-  blockTime,
-  calendarQuery,
-  decide,
-  kindLabels,
-  stateLabels,
-  toIso,
-  type Reservation,
-} from './api';
+import { WeekView } from './WeekView';
+import { useToasts } from '../../ui/toasts';
+import { calendarQuery, decide, kindLabels, type Reservation } from './api';
+import { dayStart, mondayOf, span, weekRange } from './moments';
 
-function mondayOf(day: Date): Date {
-  const start = new Date(day);
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-  return start;
+interface WaitingProps {
+  busy: boolean;
+  items: readonly Reservation[];
+  onPlan: (item: Reservation) => void;
+  onApprove: (item: Reservation) => void;
+  onDecline: (item: Reservation) => void;
 }
 
-const week = 7 * 24 * 3600 * 1000;
+function Waiting({ busy, items, onPlan, onApprove, onDecline }: WaitingProps) {
+  return (
+    <section className="flex flex-col gap-3">
+      <h2 className="text-lg font-medium tracking-tight text-ink">Waiting for approval</h2>
+      <ul aria-label="Waiting for approval" className="flex flex-col gap-2">
+        {items.map((item, index) => (
+          <li
+            key={item.id}
+            className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-lg bg-bg px-6 py-4 shadow-cell"
+          >
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="text-base font-medium text-ink">{item.title}</p>
+              <p className="text-sm text-muted">{`${kindLabels[item.kind]}, ${span(item.startsAt, item.endsAt)}`}</p>
+              <p className="text-sm text-muted">
+                {`Needs ${String(item.gpuMinutesNeeded)} of ${String(item.gpuMinutesOffered)} GPU minutes`}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {item.kind === 'lab' ? (
+                <Button
+                  variant="ghost"
+                  aria-label={`Plan ${item.title}`}
+                  onClick={() => {
+                    onPlan(item);
+                  }}
+                >
+                  Plan
+                </Button>
+              ) : null}
+              <Button
+                aria-label={`Decline ${item.title}`}
+                disabled={busy}
+                onClick={() => {
+                  onDecline(item);
+                }}
+              >
+                Decline
+              </Button>
+              <Button
+                variant={index === 0 ? 'primary' : 'secondary'}
+                aria-label={`Approve ${item.title}`}
+                disabled={busy}
+                onClick={() => {
+                  onApprove(item);
+                }}
+              >
+                Approve
+              </Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 export default function CalendarPage() {
   const client = useQueryClient();
-  const [from, setFrom] = useState(() => mondayOf(new Date()));
-  const to = new Date(from.getTime() + week);
+  const [monday, setMonday] = useState(() => mondayOf(new Date()));
   const calendar = useQuery(
-    calendarQuery(from.toISOString(), to.toISOString()),
+    calendarQuery(dayStart(monday).toISOString(), dayStart(studioDayAfter(monday, 7)).toISOString()),
   );
-  const [blockFrom, setBlockFrom] = useState('');
-  const [blockTo, setBlockTo] = useState('');
-  const [blockReason, setBlockReason] = useState('');
+  const show = useToasts((state) => state.show);
+  const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState<Reservation | null>(null);
+  const [blocking, setBlocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [declining, setDeclining] = useState<Reservation | null>(null);
   const [planning, setPlanning] = useState<Reservation | null>(null);
 
-  async function refresh() {
-    await client.invalidateQueries({ queryKey: ['planner', 'calendar'] });
-  }
-
-  async function onBlock(event: FormEvent) {
-    event.preventDefault();
+  async function onDecide(reservation: Reservation, approve: boolean, reason = '') {
     setError(null);
-    if (blockFrom === '' || blockTo === '' || blockReason.trim() === '') {
-      setError('Give a start, an end and a reason for the block.');
-      return;
-    }
-    try {
-      await blockTime({
-        startsAt: toIso(blockFrom),
-        endsAt: toIso(blockTo),
-        reason: blockReason,
-      });
-      setBlockReason('');
-      await refresh();
-    } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : 'The block failed.',
-      );
-    }
-  }
-
-  async function onDecide(
-    reservation: Reservation,
-    approve: boolean,
-    reason = '',
-  ) {
-    setError(null);
+    setBusy(true);
     try {
       await decide(reservation.id, approve, reason);
-      await refresh();
+      show(`${reservation.title} was ${approve ? 'approved' : 'declined'}.`, 'ok');
+      await client.invalidateQueries({ queryKey: ['planner', 'calendar'] });
     } catch (failure) {
-      setError(
-        failure instanceof Error ? failure.message : 'The decision failed.',
-      );
+      setError(failure instanceof Error ? failure.message : 'The decision failed.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -88,125 +110,96 @@ export default function CalendarPage() {
     <>
       <PageHead
         title="GPU calendar"
-        subtitle="Every lab, practice and personal reservation and blocked time in one week view."
+        subtitle="Labs, practice, personal use and blocked time."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              onClick={() => {
-                setFrom(new Date(from.getTime() - week));
-              }}
-            >
-              Previous week
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setFrom(mondayOf(new Date()));
-              }}
-            >
-              This week
-            </Button>
-            <Button
-              onClick={() => {
-                setFrom(new Date(from.getTime() + week));
-              }}
-            >
-              Next week
-            </Button>
-          </div>
+          <Button
+            onClick={() => {
+              setBlocking(true);
+            }}
+          >
+            Block time
+          </Button>
         }
       />
       {error === null ? null : (
-        <p role="alert" className="text-sm text-err">
+        <p role="alert" className="rounded-box bg-err-bg px-4 py-3 text-sm text-err">
           {error}
         </p>
       )}
-      <h2 className="text-md font-semibold text-ink">
-        Week of {from.toLocaleDateString()}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 aria-live="polite" className="text-lg font-medium tracking-tight text-ink">
+          {weekRange(monday)}
+        </h2>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            aria-label="Previous week"
+            title="Previous week"
+            onClick={() => {
+              setMonday(studioDayAfter(monday, -7));
+            }}
+          >
+            <Icon name="back" size={16} />
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              setMonday(mondayOf(new Date()));
+            }}
+          >
+            This week
+          </Button>
+          <Button
+            size="sm"
+            aria-label="Next week"
+            title="Next week"
+            onClick={() => {
+              setMonday(studioDayAfter(monday, 7));
+            }}
+          >
+            <Icon name="next" size={16} />
+          </Button>
+        </div>
+      </div>
       <QueryStatus
         query={calendar}
         loading="Loading the GPU calendar"
         failure="The GPU calendar could not be loaded"
       >
-        {(list) =>
-          list.length === 0 ? (
-            <EmptyState
-              title="Nothing on the calendar this week"
-              detail={`No labs, practice, reservations or blocked time in the week of ${from.toLocaleDateString()}.`}
-            />
-          ) : (
-            <Table
-              caption={`Week of ${from.toLocaleDateString()}`}
-              rows={list}
-              rowKey={(item) => item.id}
-              columns={[
-                {
-                  header: 'When',
-                  cell: (item) => new Date(item.startsAt).toLocaleString(),
-                },
-                {
-                  header: 'Until',
-                  cell: (item) => new Date(item.endsAt).toLocaleTimeString(),
-                },
-                { header: 'Kind', cell: (item) => kindLabels[item.kind] },
-                { header: 'Title', cell: (item) => item.title },
-                { header: 'State', cell: (item) => stateLabels[item.state] },
-                {
-                  header: 'GPU minutes',
-                  cell: (item) =>
-                    `${String(item.gpuMinutesNeeded)} of ${String(item.gpuMinutesOffered)}`,
-                },
-                {
-                  header: 'Decision',
-                  cell: (item) => (
-                    <div className="flex flex-wrap gap-1.5">
-                      {item.kind === 'lab' &&
-                      (item.state === 'requested' ||
-                        item.state === 'confirmed') ? (
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setPlanning(item);
-                          }}
-                        >
-                          Plan {item.title}
-                        </Button>
-                      ) : null}
-                      {item.state === 'requested' ? (
-                        <>
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() => void onDecide(item, true)}
-                          >
-                            Approve {item.title}
-                          </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              setDeclining(item);
-                            }}
-                          >
-                            Decline {item.title}
-                          </Button>
-                        </>
-                      ) : null}
-                    </div>
-                  ),
-                },
-              ]}
-            />
-          )
-        }
+        {(list) => {
+          const waiting = list.filter((item) => item.state === 'requested');
+          return (
+            <>
+              {waiting.length === 0 ? null : (
+                <Waiting
+                  busy={busy}
+                  items={waiting}
+                  onPlan={setPlanning}
+                  onDecline={setDeclining}
+                  onApprove={(item) => void onDecide(item, true)}
+                />
+              )}
+              {list.length === 0 ? (
+                <h3 className="text-base font-normal text-muted">Nothing on the calendar this week</h3>
+              ) : null}
+              <WeekView monday={monday} items={list} onPlan={setPlanning} onCancel={setCancelling} />
+            </>
+          );
+        }}
       </QueryStatus>
+      {blocking ? (
+        <BlockTimeDialog
+          onClose={() => {
+            setBlocking(false);
+          }}
+        />
+      ) : null}
       {declining === null ? null : (
         <ReasonDialog
           title={`Decline ${declining.title}?`}
           label="Why is this declined?"
           hint="The person who asked sees this note."
           confirm="Decline"
-          required={false}
           onClose={() => {
             setDeclining(null);
           }}
@@ -214,6 +207,15 @@ export default function CalendarPage() {
             const reservation = declining;
             setDeclining(null);
             void onDecide(reservation, false, reason);
+          }}
+        />
+      )}
+      {cancelling === null ? null : (
+        <CancelDialog
+          item={cancelling}
+          detail={cancelling.kind === 'block' ? 'The GPU opens again for booking.' : 'The people affected are told, with your reason.'}
+          onClose={() => {
+            setCancelling(null);
           }}
         />
       )}
@@ -226,56 +228,6 @@ export default function CalendarPage() {
           }}
         />
       )}
-      <Panel title="Block time">
-        <form
-          onSubmit={(event) => void onBlock(event)}
-          className="grid max-w-xl gap-3"
-        >
-          <Field label="Block from">
-            {(control) => (
-              <TextInput
-                {...control}
-                type="datetime-local"
-                value={blockFrom}
-                onChange={(event) => {
-                  setBlockFrom(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-          <Field label="Block until">
-            {(control) => (
-              <TextInput
-                {...control}
-                type="datetime-local"
-                value={blockTo}
-                onChange={(event) => {
-                  setBlockTo(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-          <Field
-            label="Reason"
-            hint="Holiday, maintenance or another reason; it is kept in the audit log."
-          >
-            {(control) => (
-              <TextInput
-                {...control}
-                value={blockReason}
-                onChange={(event) => {
-                  setBlockReason(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-          <div>
-            <Button type="submit" variant="primary">
-              Block this time
-            </Button>
-          </div>
-        </form>
-      </Panel>
     </>
   );
 }

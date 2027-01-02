@@ -9,11 +9,12 @@ use serde::{Deserialize, Serialize};
 use studio_plugin::{Caller, PluginState, Problem, UserId};
 use studio_ports::roster::RosterEntry;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use super::{AssignmentView, CheckView, FeedbackView, Ports, notebook_download};
 use crate::domain::{AssignmentId, LabId, Setup, SubmissionId, SubmissionState};
 use crate::error::Error;
-use crate::export::grades_csv;
+use crate::export::{batch_csv, grades_csv};
 use crate::extensions::store::Extension as GrantedExtension;
 use crate::extensions::{self, ExtensionRequest};
 use crate::service::{self, Override, SubmissionDetail};
@@ -205,22 +206,46 @@ pub async fn extend(
 
 pub async fn grades(
     State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
     caller: Caller,
     Path(id): Path<AssignmentId>,
 ) -> Result<Response, Problem> {
-    let submissions = service::latest_submissions(&state, &caller, id).await?;
-    let names = service::names(&state).await?;
-    Ok((
+    let marks = service::marks(&state, &caller, id).await?;
+    let class = service::class_list(&ports, marks.assignment.batch).await?;
+    let people = service::people(&state).await?;
+    Ok(csv_download(
+        &id.to_string(),
+        grades_csv(&marks, class, &people),
+    ))
+}
+
+pub async fn batch_grades(
+    State(state): State<PluginState>,
+    Extension(ports): Extension<Ports>,
+    caller: Caller,
+    Path(batch): Path<Uuid>,
+) -> Result<Response, Problem> {
+    let labs = service::batch_marks(&state, &caller, batch).await?;
+    let class = service::class_list(&ports, batch).await?;
+    let people = service::people(&state).await?;
+    Ok(csv_download(
+        &format!("batch-{batch}"),
+        batch_csv(&labs, class, &people),
+    ))
+}
+
+fn csv_download(name: &str, csv: String) -> Response {
+    (
         [
             (header::CONTENT_TYPE, "text/csv; charset=utf-8".to_owned()),
             (
                 header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"grades-{id}.csv\""),
+                format!("attachment; filename=\"grades-{name}.csv\""),
             ),
         ],
-        grades_csv(&submissions, &names),
+        csv,
     )
-        .into_response())
+        .into_response()
 }
 
 pub async fn submission(

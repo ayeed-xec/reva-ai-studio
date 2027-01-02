@@ -13,7 +13,7 @@ use uuid::Uuid;
 use crate::domain::{AssignmentId, CohortId, LabId, Rung, RuntimeKind};
 use crate::experiments::{self, ChangeNotice, StudentExperiment};
 use crate::http::{ClassSlotBody, Files, ManifestFields, download, file_name, version_of};
-use crate::progress::{self, LabStatus, Names, Progress};
+use crate::progress::{self, LabStatus, Names, OwnProgress, Progress};
 use crate::service::{self, Learner};
 use crate::store::{OpenLabRow, read_manifest};
 
@@ -55,7 +55,7 @@ pub(crate) struct LabPage {
 
 struct Standing {
     names: Names,
-    statuses: HashMap<Uuid, LabStatus>,
+    own: HashMap<Uuid, OwnProgress>,
 }
 
 impl Standing {
@@ -69,7 +69,7 @@ impl Standing {
         let person = PersonId::from_uuid(caller.user().as_uuid());
         Ok(Self {
             names: Names::of(roster, rows.iter().map(|row| row.cohort_id.as_uuid())).await?,
-            statuses: progress::statuses(submissions.as_ref(), person, &assignments).await?,
+            own: progress::of_person(submissions.as_ref(), person, &assignments).await?,
         })
     }
 
@@ -77,10 +77,7 @@ impl Standing {
         assigned(
             row,
             self.names.name(row.cohort_id.as_uuid()),
-            self.statuses
-                .get(&row.id.as_uuid())
-                .copied()
-                .unwrap_or(LabStatus::NotStarted),
+            self.own.get(&row.id.as_uuid()),
         )
     }
 }
@@ -88,21 +85,21 @@ impl Standing {
 fn assigned(
     row: &OpenLabRow,
     batch_name: String,
-    status: LabStatus,
+    own: Option<&OwnProgress>,
 ) -> Result<AssignedLab, Problem> {
     Ok(AssignedLab {
         assignment_id: row.id,
         lab_id: row.lab_id,
         cohort_id: row.cohort_id,
         batch_name,
-        status,
+        status: own.map_or(LabStatus::NotStarted, |own| own.status),
         slug: row.slug.clone(),
         title: row.title.clone(),
         version: version_of(row.version)?,
         rung: row.rung,
         runtime: row.runtime,
         opens_at: row.opens_at,
-        due_at: row.due_at,
+        due_at: own.and_then(|own| own.extended_to).unwrap_or(row.due_at),
         class_slot: ClassSlotBody::joined(
             row.class_slot_id,
             row.cohort_id,

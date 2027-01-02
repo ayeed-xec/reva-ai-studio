@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import { Button } from "../../ui/Button";
 import { Panel } from "../../ui/Panel";
 import { Table } from "../../ui/Table";
-import { EmptyState } from "../../ui/states";
+import { count } from "./api";
 
 export interface InsightColumn<Row> {
   header: string;
   value: (row: Row) => string | number | null;
   numeric?: boolean;
+  exportOnly?: boolean;
   show?: (row: Row) => ReactNode;
 }
 
@@ -28,6 +29,10 @@ export function toCsv<Row>(
   ]
     .map((line) => `${line}\n`)
     .join("");
+}
+
+function shown(value: string | number | null): string {
+  return typeof value === "number" ? count(value) : (value ?? "—");
 }
 
 function saveCsv(document: string, name: string) {
@@ -63,28 +68,33 @@ export function InsightTable<Row>({
       title={title}
       flush
       actions={
-        <Button
-          disabled={rows.length === 0}
-          onClick={() => {
-            saveCsv(toCsv(columns, rows), `${file}.csv`);
-          }}
-        >
-          Export CSV
-        </Button>
+        rows.length === 0 ? undefined : (
+          <span className="print:hidden">
+            <Button
+              size="sm"
+              aria-label={`Export CSV of ${title}`}
+              onClick={() => {
+                saveCsv(toCsv(columns, rows), `${file}.csv`);
+              }}
+            >
+              Export CSV
+            </Button>
+          </span>
+        )
       }
     >
       {rows.length === 0 ? (
-        <EmptyState title={empty} detail="Try a longer period or fewer filters." />
+        <p className="px-6 pb-4 text-sm text-muted">{empty}.</p>
       ) : (
         <Table
           caption={title}
           rows={rows}
           rowKey={rowKey}
-          columns={columns.map((column) => ({
+          columns={columns.filter((column) => column.exportOnly !== true).map((column) => ({
             header: column.header,
             numeric: column.numeric === true,
             cell: (row: Row) =>
-              column.show?.(row) ?? column.value(row) ?? "—",
+              column.show?.(row) ?? shown(column.value(row)),
           }))}
         />
       )}

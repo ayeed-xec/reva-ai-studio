@@ -166,7 +166,7 @@ describe('class fine-tuning for students', () => {
     const { user } = renderStudio({ plugins, nav, path: '/finetune/new' });
 
     const form = await screen.findByRole('form', { name: 'New class fine-tune run' });
-    expect(within(form).getByRole('option', { name: 'Kannada reviews · v3 from your datasets' })).toBeInTheDocument();
+    expect(within(form).getByRole('option', { name: 'Kannada reviews, v3 from your datasets' })).toBeInTheDocument();
     await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'reviews-1');
     await user.click(within(form).getByRole('button', { name: 'Start run' }));
 
@@ -234,6 +234,8 @@ describe('class fine-tune run page', () => {
     expect(await screen.findByText(/2 runs are ahead of yours/)).toBeInTheDocument();
     expect(screen.queryByText(/Job specification/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Leave the queue' }));
+    expect(left).toBe(false);
+    await user.click(within(await screen.findByRole('dialog', { name: 'Leave the queue with quiz-qlora-1?' })).getByRole('button', { name: 'Leave now' }));
 
     expect(await screen.findByText('quiz-qlora-1 left the class queue.')).toBeInTheDocument();
   });
@@ -273,7 +275,7 @@ describe('class fine-tune run page', () => {
     server.use(serveApi(`/api/finetune/runs/${runId}`, { ...waiting, state: 'running', queue: null }));
     renderStudio({ plugins, nav, path: `/finetune/runs/${runId}` });
 
-    expect(await screen.findByRole('heading', { name: 'No results yet' })).toBeInTheDocument();
+    expect(await screen.findByText(/its loss curve and a sample answer from the trained model appear here/)).toBeInTheDocument();
   });
 });
 
@@ -293,7 +295,7 @@ describe('lab windows for teachers', () => {
     const { user } = onFinetunePage(studentOptions({}, true));
 
     const form = await screen.findByRole('form', { name: 'Open a lab window' });
-    expect(screen.getByRole('heading', { name: 'No lab window is open' })).toBeInTheDocument();
+    expect(screen.getByText(/No lab window is open/)).toBeInTheDocument();
     await user.click(within(form).getByRole('button', { name: 'Open lab window' }));
 
     expect(await screen.findByText(/Lab window open for 90 minutes/)).toBeInTheDocument();

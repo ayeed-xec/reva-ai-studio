@@ -6,7 +6,7 @@ import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
 import { auditLogQuery, noAuditFilters, type AuditFilters } from './api';
 import { AuditFilterForm } from './AuditFilterForm';
-import { AuditTable } from './AuditTable';
+import { AuditTimeline } from './AuditTimeline';
 import { ExportAudit } from './ExportAudit';
 
 const filterNames = ['actor', 'action', 'from', 'to', 'area', 'anonymous'] as const;
@@ -38,12 +38,13 @@ export default function AuditLogPage() {
     <>
       <PageHead
         title="Audit log"
-        subtitle="Every change made through the studio, newest first, with who made it and how it ended. Refused calls from people who were not signed in are left out unless you ask for them. Entries cannot be edited or deleted."
+        subtitle="Every change made in the studio, newest first. Entries cannot be edited or deleted."
         actions={<ExportAudit filters={filters} />}
       />
       <AuditFilterForm
         key={search.toString()}
         applied={filters}
+        filtered={isFiltered(filters)}
         onApply={(next) => {
           setSearch(searchOf(next));
         }}
@@ -59,9 +60,10 @@ export default function AuditLogPage() {
             );
           }
           return (
-            <div className="flex flex-col items-start gap-3">
-              <AuditTable entries={rows} />
+            <div className="flex flex-col gap-6">
+              <AuditTimeline entries={rows} />
               {entries.hasNextPage ? (
+                <div className="flex justify-center">
                 <Button
                   disabled={entries.isFetchingNextPage}
                   onClick={() => {
@@ -70,6 +72,7 @@ export default function AuditLogPage() {
                 >
                   {entries.isFetchingNextPage ? 'Loading older entries' : 'Show older entries'}
                 </Button>
+                </div>
               ) : null}
             </div>
           );

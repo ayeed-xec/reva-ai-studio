@@ -65,16 +65,27 @@ function serveRunningWork(work: string[]) {
   return asked;
 }
 
+type User = ReturnType<typeof renderStudio>["user"];
+
+async function openSettings(user: User, title: string) {
+  await user.click(
+    await screen.findByRole("button", { name: `Open ${title} settings` }),
+  );
+  return screen.getByRole("form", { name: `${title} feature` });
+}
+
 describe("features", () => {
   it("shows_one_card_per_feature_with_its_switch_and_rules", async () => {
-    renderStudio({ plugins, nav: settingsNav, path: features });
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: features });
 
     const built = await screen.findByRole("form", {
-      name: "What's new feature",
+      name: "People feature",
     });
     expect(screen.getByRole("link", { name: "Features" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Always on" })).toContainElement(built);
     expect(screen.getByText("Always on")).toBeInTheDocument();
-    expect(within(built).getByText(/tells everyone which version they are using/)).toBeInTheDocument();
+    expect(screen.queryByRole("switch", { name: "Add-ons" })).not.toBeInTheDocument();
+    expect(within(built).getByText(/Accounts, batches and class lists/)).toBeInTheDocument();
     expect(
       within(built).queryByRole("button", { name: "Save" }),
     ).not.toBeInTheDocument();
@@ -82,14 +93,20 @@ describe("features", () => {
       screen.getByRole("switch", { name: "GPU booking" }),
     ).toBeChecked();
     expect(
-      screen.getByRole("switch", { name: "Add-ons" }),
+      screen.getByRole("switch", { name: "Office hours" }),
     ).not.toBeChecked();
     expect(
       screen.getByText(
-        "Off: nobody sees it in the menu and its pages say it is turned off.",
+        /A feature that is off leaves the menu, and its pages say it is turned off/,
       ),
     ).toBeInTheDocument();
-    const booking = screen.getByRole("form", { name: "GPU booking feature" });
+    expect(
+      screen.queryByRole("checkbox", {
+        name: "Researchers can book aiDAPTIV sessions",
+      }),
+    ).not.toBeInTheDocument();
+    const booking = await openSettings(user, "GPU booking");
+    await openSettings(user, "Office hours");
     expect(
       within(booking).getByText("Book a share of a GPU for a set time."),
     ).toBeInTheDocument();
@@ -124,9 +141,7 @@ describe("features", () => {
       path: features,
     });
 
-    const booking = await screen.findByRole("form", {
-      name: "GPU booking feature",
-    });
+    const booking = await openSettings(user, "GPU booking");
     await user.click(
       within(booking).getByRole("checkbox", {
         name: "Researchers can book aiDAPTIV sessions",
@@ -223,6 +238,22 @@ describe("features", () => {
     expect(sent.map(({ form }) => form.on)).toEqual([false]);
   });
 
+  it("undoes_a_change_before_it_is_saved", async () => {
+    const sent = recordSaves(() => []);
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: features });
+
+    const toggle = await screen.findByRole("switch", { name: "Fine-tuning" });
+    await user.click(toggle);
+    expect(
+      screen.getByText("Everyone loses its menu entry and pages when you save."),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+
+    expect(toggle).toBeChecked();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
   it("limits_class_fine_tuning_to_the_batches_chosen", async () => {
     const sent = recordSaves(() => [
       {
@@ -238,9 +269,7 @@ describe("features", () => {
       path: features,
     });
 
-    const finetune = await screen.findByRole("form", {
-      name: "Fine-tuning feature",
-    });
+    const finetune = await openSettings(user, "Fine-tuning");
     await user.click(
       within(finetune).getByRole("radio", {
         name: "Only the batches I choose",
@@ -302,11 +331,11 @@ describe("features", () => {
       path: features,
     });
 
+    const addons = await openSettings(user, "Office hours");
     await user.selectOptions(
-      await screen.findByLabelText("Who may add add-ons"),
+      screen.getByLabelText("Who may add add-ons"),
       "faculty_with_approval",
     );
-    const addons = screen.getByRole("form", { name: "Add-ons feature" });
     await user.click(within(addons).getByRole("button", { name: "Save" }));
 
     expect(await within(addons).findByRole("alert")).toBeInTheDocument();

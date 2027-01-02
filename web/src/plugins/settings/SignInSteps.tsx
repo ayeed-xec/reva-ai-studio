@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../ui/Button";
+import { ConfirmButton } from "../../ui/Dialog";
 import { Panel } from "../../ui/Panel";
 import { useToasts } from "../../ui/toasts";
 import {
@@ -51,6 +52,11 @@ function TestStep({ draft }: { draft: SignInDraft }) {
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <Button
+            variant={
+              draft.test?.result === "passed" || draft.test_waiting
+                ? "secondary"
+                : "primary"
+            }
             disabled={test.isPending}
             onClick={() => {
               test.mutate();
@@ -81,11 +87,28 @@ function TestStep({ draft }: { draft: SignInDraft }) {
   );
 }
 
-export function SignInSteps({ draft }: { draft: SignInDraft }) {
+interface SignInStepsProps {
+  draft: SignInDraft;
+  emergencyAdmin: string | null;
+}
+
+function turnOnNote(ready: boolean, entra: boolean, emergencyAdmin: string | null) {
+  if (entra && emergencyAdmin === null) {
+    return "Single sign-on cannot be turned on yet. Ask IT to name an emergency administrator in the server configuration file first, so that someone can still sign in if single sign-on breaks.";
+  }
+  if (!ready) {
+    return "Turn on is available once the test sign-in passes for the saved draft.";
+  }
+  return emergencyAdmin === null
+    ? "Everyone who signs in from now on uses the saved draft."
+    : `Everyone who signs in from now on uses the saved draft. The emergency administrator ${emergencyAdmin} can still sign in with a password.`;
+}
+
+export function SignInSteps({ draft, emergencyAdmin }: SignInStepsProps) {
   const queryClient = useQueryClient();
   const showToast = useToasts((state) => state.show);
   const entra = draft.mode === "entra";
-  const ready = !entra || draft.test?.result === "passed";
+  const ready = !entra || (draft.test?.result === "passed" && emergencyAdmin !== null);
   const turnOn = useMutation({
     mutationFn: turnOnSignIn,
     onSuccess: (view) => {
@@ -102,20 +125,25 @@ export function SignInSteps({ draft }: { draft: SignInDraft }) {
       <Panel title={entra ? "Step 3. Turn on" : "Step 2. Turn on"}>
         <div className="flex flex-col gap-3">
           <p className="text-sm text-text">
-            {ready
-              ? "Everyone who signs in from now on uses the saved draft. The emergency administrator can still sign in with a password."
-              : "Turn on is available once the test sign-in passes for the saved draft."}
+            {turnOnNote(ready, entra, emergencyAdmin)}
           </p>
           <div>
-            <Button
-              variant="primary"
+            <ConfirmButton
+              title={entra ? "Turn on Microsoft sign-in for everyone?" : "Turn on password sign-in for everyone?"}
+              detail={
+                entra
+                  ? "From now on people sign in with their Microsoft account, not a studio password. People already signed in stay signed in."
+                  : "From now on people sign in with a studio username and password, not their Microsoft account. People already signed in stay signed in."
+              }
+              confirm="Turn on for everyone"
+              variant={ready && draft.differs ? "primary" : "secondary"}
               disabled={!ready || turnOn.isPending}
-              onClick={() => {
+              onConfirm={() => {
                 turnOn.mutate();
               }}
             >
               {turnOn.isPending ? "Turning on" : "Turn on"}
-            </Button>
+            </ConfirmButton>
           </div>
           {turnOn.error === null ? null : (
             <p role="alert" className="text-sm font-medium text-err">

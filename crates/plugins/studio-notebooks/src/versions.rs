@@ -34,9 +34,16 @@ pub(crate) enum Kind {
     BeforeRestore,
 }
 
-impl Kind {
-    pub(crate) fn automatic(self) -> bool {
-        self != Self::Manual
+#[derive(Clone, Copy, Debug, sqlx::FromRow)]
+pub(crate) struct Saved {
+    pub id: Uuid,
+    pub kind: Kind,
+    pub autosave: bool,
+}
+
+impl Version {
+    pub(crate) fn automatic(&self) -> bool {
+        self.autosave || self.kind != Kind::Manual
     }
 }
 
@@ -48,6 +55,7 @@ pub(crate) struct Owner {
 
 pub(crate) struct Snapshot<'a> {
     pub kind: Kind,
+    pub autosave: bool,
     pub note: &'a str,
     pub file_name: &'a str,
     pub text: String,
@@ -58,13 +66,26 @@ pub(crate) struct Working {
     pub text: String,
 }
 
-pub(crate) fn to_drop(oldest_first: &[(Uuid, Kind)], newest: Uuid, keep: usize) -> Vec<Uuid> {
+pub(crate) fn to_drop(oldest_first: &[Saved], newest: Uuid, keep: usize) -> Vec<Uuid> {
     let excess = oldest_first.len().saturating_sub(keep);
-    let others = || oldest_first.iter().filter(|(id, _)| *id != newest);
-    others()
-        .filter(|(_, kind)| kind.automatic())
-        .chain(others().filter(|(_, kind)| !kind.automatic()))
-        .map(|(id, _)| *id)
+    let handed_in = oldest_first
+        .iter()
+        .rfind(|saved| saved.kind == Kind::Submitted)
+        .map(|saved| saved.id);
+    let rank = |saved: &Saved| match saved.kind {
+        Kind::SessionEnded | Kind::BeforeRestore => 0,
+        Kind::Manual if saved.autosave => 0,
+        Kind::Submitted => 1,
+        Kind::Manual => 2,
+    };
+    let mut droppable: Vec<&Saved> = oldest_first
+        .iter()
+        .filter(|saved| saved.id != newest && Some(saved.id) != handed_in)
+        .collect();
+    droppable.sort_by_key(|saved| rank(saved));
+    droppable
+        .into_iter()
+        .map(|saved| saved.id)
         .take(excess)
         .collect()
 }
@@ -101,14 +122,37 @@ pub(crate) async fn keep_if_changed(
     snapshot: Snapshot<'_>,
 ) -> Result<Option<Version>, NotebookError> {
     let digest = checked(&snapshot)?;
-    if store::latest_digest(state.db.pool(), owner)
+    if store::newest_if_same(state.db.pool(), owner, &digest)
         .await?
-        .as_deref()
-        == Some(digest.as_str())
+        .is_some()
     {
         return Ok(None);
     }
     save(state, files, owner, snapshot, digest).await.map(Some)
+}
+
+pub(crate) async fn keep_while_working(
+    state: &PluginState,
+    files: &dyn BlobStore,
+    owner: Owner,
+    snapshot: Snapshot<'_>,
+) -> Result<(Version, bool), NotebookError> {
+    let digest = checked(&snapshot)?;
+    let pool = state.db.pool();
+    let note = snapshot.note.trim();
+    if let Some(newest) = store::newest_if_same(pool, owner, &digest).await? {
+        if snapshot.autosave || (!newest.autosave && (note.is_empty() || note == newest.note)) {
+            return Ok((newest, false));
+        }
+        if newest.autosave
+            && let Some(version) = store::keep_by_hand(pool, newest.id, note).await?
+        {
+            return Ok((version, false));
+        }
+    }
+    save(state, files, owner, snapshot, digest)
+        .await
+        .map(|version| (version, true))
 }
 
 async fn save(
@@ -130,6 +174,7 @@ async fn save(
         id,
         owner,
         kind: snapshot.kind,
+        autosave: snapshot.autosave,
         note: snapshot.note.trim(),
         file_name: snapshot.file_name,
         blob_key: key.as_str(),
@@ -218,6 +263,7 @@ pub(crate) async fn keep_at_session_end(
             },
             Snapshot {
                 kind: Kind::SessionEnded,
+                autosave: false,
                 note: "",
                 file_name: &working.file_name,
                 text: working.text,
@@ -264,6 +310,7 @@ pub(crate) async fn keep_submitted(
         },
         Snapshot {
             kind: Kind::Submitted,
+            autosave: false,
             note: "",
             file_name: &file_name,
             text,
@@ -277,53 +324,55 @@ pub(crate) async fn keep_submitted(
 mod tests {
     use uuid::Uuid;
 
-    use super::{Kind, to_drop};
+    use super::{Kind, Saved, to_drop};
 
-    fn ids(count: u128) -> Vec<Uuid> {
-        (1..=count).map(Uuid::from_u128).collect()
+    fn saved(count: u128) -> Vec<Saved> {
+        (1..=count)
+            .map(|id| Saved {
+                id: Uuid::from_u128(id),
+                kind: Kind::Manual,
+                autosave: false,
+            })
+            .collect()
     }
 
-    fn all(ids: &[Uuid], kind: Kind) -> Vec<(Uuid, Kind)> {
-        ids.iter().map(|&id| (id, kind)).collect()
-    }
-
-    #[test]
-    fn keeps_twenty_and_drops_the_oldest_automatic_versions_first() {
-        let ids = ids(22);
-        let mut kept = all(&ids, Kind::Manual);
-        for (position, kind) in [
-            (3, Kind::SessionEnded),
-            (9, Kind::Submitted),
-            (15, Kind::BeforeRestore),
-        ] {
-            if let Some(entry) = kept.get_mut(position) {
-                entry.1 = kind;
-            }
-        }
-        assert_eq!(
-            to_drop(&kept, Uuid::from_u128(22), 20),
-            vec![Uuid::from_u128(4), Uuid::from_u128(10)]
-        );
+    fn dropped(versions: &[Saved], keep: usize) -> Vec<u128> {
+        versions
+            .last()
+            .map(|newest| to_drop(versions, newest.id, keep))
+            .unwrap_or_default()
+            .iter()
+            .map(Uuid::as_u128)
+            .collect()
     }
 
     #[test]
-    fn drops_the_oldest_manual_versions_once_no_automatic_one_is_left() {
-        let ids = ids(21);
-        let mut kept = all(&ids, Kind::Manual);
-        if let Some(newest) = kept.last_mut() {
-            newest.1 = Kind::Submitted;
-        }
-        assert_eq!(
-            to_drop(&kept, Uuid::from_u128(21), 20),
-            vec![Uuid::from_u128(1)]
-        );
+    fn drops_automatic_versions_first_then_older_hand_ins_then_the_students_own() {
+        let mut kept = saved(8);
+        kept[1].kind = Kind::Submitted;
+        kept[2].autosave = true;
+        kept[3].kind = Kind::SessionEnded;
+        kept[4].kind = Kind::Submitted;
+        kept[5].kind = Kind::BeforeRestore;
+
+        assert_eq!(dropped(&kept, 5), [3, 4, 6]);
+        assert_eq!(dropped(&kept, 4), [3, 4, 6, 2]);
+        assert_eq!(dropped(&kept, 2), [3, 4, 6, 2, 1, 7]);
+    }
+
+    #[test]
+    fn never_drops_the_latest_hand_in() {
+        let mut kept = saved(30);
+        kept[0].kind = Kind::Submitted;
+
+        assert!(!dropped(&kept, 1).contains(&1));
     }
 
     #[test]
     fn never_drops_the_version_just_saved_or_anything_under_the_limit() {
-        let ids = ids(20);
-        let kept = all(&ids, Kind::SessionEnded);
-        assert_eq!(to_drop(&kept, Uuid::from_u128(20), 20).len(), 0);
-        assert_eq!(to_drop(&kept[..1], Uuid::from_u128(1), 0).len(), 0);
+        let kept = saved(20);
+
+        assert_eq!(dropped(&kept, 20).len(), 0);
+        assert_eq!(dropped(&kept[..1], 0).len(), 0);
     }
 }

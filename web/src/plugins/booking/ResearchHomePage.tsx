@@ -1,4 +1,5 @@
 import { CardBooking } from './CardBooking';
+import { CardHolds } from './CardHolds';
 import { HolderDeskScreen } from './HolderDeskScreen';
 
 export default function ResearchHomePage() {
@@ -7,10 +8,13 @@ export default function ResearchHomePage() {
       <HolderDeskScreen
         pool="researcher"
         title="Book a GPU"
-        subtitle="See which GPU shares are free now and book one for an interactive session."
+        subtitle="Reserve a GPU share for an interactive session."
         showSlices
       />
-      <CardBooking />
+      <div className="flex flex-col gap-8 empty:hidden">
+        <CardHolds />
+        <CardBooking />
+      </div>
     </>
   );
 }

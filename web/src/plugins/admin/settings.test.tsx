@@ -10,29 +10,31 @@ import { adminConsoleNav, adminHandlers, lakshmi, savedSettings } from './admin.
 import type { PlatformSettings } from './api';
 
 const path = '/admin/settings';
+const contact = 'How to reach the AI Lab administrators';
 
 beforeEach(() => {
   server.use(...adminHandlers);
 });
 
 describe('platform settings', () => {
-  it('shows_each_setting_with_its_range_and_who_changed_it_last', async () => {
+  it('shows_only_the_setting_that_has_an_effect_and_who_saved_it_last', async () => {
     renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    expect(await screen.findByRole('combobox', { name: 'Students train on GPU in class' })).toHaveValue('no');
-    expect(screen.queryByRole('spinbutton', { name: 'Requests in flight per student' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open Class model limits' })).toHaveAttribute('href', '/admin/gateway');
-    expect(screen.getByText(/Last changed by Lakshmi Anand on/)).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: contact })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(screen.getByText(/Last saved by Lakshmi Anand on/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save help contact' })).toBeDisabled();
   });
 
-  it('says_when_the_defaults_are_still_in_force', async () => {
+  it('says_when_the_contact_was_never_filled_in', async () => {
     server.use(http.get('*/api/admin/settings', () => HttpResponse.json({ ...savedSettings, changed: null })));
     renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    expect(await screen.findByText('Defaults are in force. Nobody has changed these settings yet.')).toBeInTheDocument();
+    expect(await screen.findByText('Not filled in yet.')).toBeInTheDocument();
   });
 
-  it('saves_the_edited_settings_and_confirms_the_change_is_audited', async () => {
+  it('saves_the_contact_and_leaves_the_other_stored_values_alone', async () => {
     const sent: PlatformSettings[] = [];
     server.use(
       http.put('*/api/admin/settings', async ({ request }) => {
@@ -43,18 +45,17 @@ describe('platform settings', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Students train on GPU in class' }), 'yes');
     await user.type(
-      screen.getByRole('textbox', { name: 'How to reach the AI Lab administrators' }),
+      await screen.findByRole('textbox', { name: contact }),
       ' ailab-help@example.edu, room 214 ',
     );
-    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(screen.getByText('Not saved yet.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save help contact' }));
 
-    expect(await screen.findByText('Settings saved. The change is recorded in the audit log.')).toBeInTheDocument();
+    expect(await screen.findByText('Help contact saved. Everyone sees it now.')).toBeInTheDocument();
     expect(sent).toEqual([
       {
         ...savedSettings.settings,
-        students_train_on_gpu: true,
         admin_contact: 'ailab-help@example.edu, room 214',
       },
     ]);
@@ -66,7 +67,7 @@ describe('platform settings', () => {
         HttpResponse.json(
           {
             code: 'invalid_setting',
-            message: 'Class group size must be between 1 and 100, not 120. Enter a value in that range and save again.',
+            message: 'The help contact is too long. Shorten it and save again.',
           },
           { status: 422 },
         ),
@@ -74,9 +75,10 @@ describe('platform settings', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    await user.click(await screen.findByRole('button', { name: 'Save settings' }));
+    await user.type(await screen.findByRole('textbox', { name: contact }), 'room 214');
+    await user.click(screen.getByRole('button', { name: 'Save help contact' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Class group size must be between 1 and 100, not 120.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The help contact is too long.');
   });
 
   it('shows_loading_while_the_settings_are_fetched', async () => {

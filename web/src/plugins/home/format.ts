@@ -1,7 +1,17 @@
-const dayAndTime: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
+
+const dayAndTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: STUDIO_TIME_ZONE,
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 
 export function when(at: string) {
-  return new Date(at).toLocaleString(undefined, dayAndTime);
+  return dayAndTime.format(new Date(at));
 }
 
 export function plural(count: number, one: string, many: string) {

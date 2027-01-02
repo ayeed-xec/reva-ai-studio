@@ -3,6 +3,7 @@ use sqlx::error::DatabaseError;
 use studio_auth::roles::{self, Actor, Holders, NewAssignment, RoleError};
 use studio_auth::service as accounts;
 use studio_auth::user::UserId;
+use studio_db::audit::{AuditId, NewAuditEvent};
 use studio_plugin::{Caller, Catalogue, Permission, Reach, Scope};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -165,6 +166,48 @@ pub(crate) async fn import_roster(
     }
     transaction.commit().await?;
     Ok(planned.report())
+}
+
+pub(crate) async fn remove_student(
+    pool: &PgPool,
+    id: CohortId,
+    actor: &Actor<'_>,
+    roll_number: &str,
+    now: OffsetDateTime,
+) -> Result<(), PeopleError> {
+    let cohort = reachable(pool, id, actor.caller, IMPORT_ROSTER).await?;
+    let mut transaction = pool.begin().await?;
+    let (name, email) = store::delete_enrolment(&mut *transaction, id, roll_number)
+        .await?
+        .ok_or_else(|| PeopleError::NotOnClassList(roll_number.to_owned()))?;
+    let account = accounts::user_with_email(pool, &email).await?;
+    let audit = AuditId::generate();
+    studio_db::store::begin_audit(
+        &mut *transaction,
+        &NewAuditEvent {
+            id: audit,
+            request_id: actor.request_id,
+            actor: Some(actor.caller.user().as_uuid()),
+            method: "STUDENT_REMOVED",
+            path: &format!("/api/people/cohorts/{}/students", id.as_uuid()),
+            plugin: Some("people"),
+            at: now,
+        },
+    )
+    .await?;
+    studio_db::store::describe_audit(
+        &mut *transaction,
+        audit,
+        account,
+        &format!(
+            "Removed {name} (roll number {roll_number}, {email}) from {}. Their submissions, grades and notebooks are kept.",
+            cohort.name
+        ),
+    )
+    .await?;
+    studio_db::store::finish_audit(&mut *transaction, audit, 204, now).await?;
+    transaction.commit().await?;
+    Ok(())
 }
 
 pub(crate) async fn assign_teacher(

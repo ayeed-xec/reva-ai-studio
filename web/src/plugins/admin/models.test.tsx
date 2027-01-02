@@ -49,8 +49,8 @@ describe('model catalogue', () => {
   it('lists_the_models_of_each_tier_and_says_which_router_did_not_answer', async () => {
     renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    const student = await screen.findByRole('table', { name: 'Models on the student tier' });
-    const rows = within(student).getAllByRole('row').slice(1);
+    const student = await screen.findByRole('list', { name: 'Models on the student tier' });
+    const rows = within(student).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('student-chat-8b');
     expect(rows[0]).toHaveTextContent('Chat and completions');
@@ -64,8 +64,17 @@ describe('model catalogue', () => {
     server.use(gatewayAdmin(), ...served.handlers);
     const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    const student = await screen.findByRole('table', { name: 'Models on the student tier' });
-    const embedRow = () => within(student).getByRole('row', { name: /student-embed/ });
+    const student = await screen.findByRole('list', { name: 'Models on the student tier' });
+    const rowOf = (model: string) => {
+      const row = within(student)
+        .getAllByRole('listitem')
+        .find((item) => within(item).queryByText(model) !== null);
+      if (row === undefined) {
+        throw new Error(`no row for ${model}`);
+      }
+      return row;
+    };
+    const embedRow = () => rowOf('student-embed');
     await user.click(await within(student).findByRole('button', { name: 'Turn off student-embed' }));
     const dialog = await screen.findByRole('dialog', { name: 'Turn off student-embed?' });
     expect(dialog).toHaveTextContent('Nobody can use it through the gateway until you turn it back on');
@@ -76,7 +85,7 @@ describe('model catalogue', () => {
     ).toBeInTheDocument();
     expect(await within(embedRow()).findByRole('button', { name: 'Turn on student-embed' })).toBeInTheDocument();
     expect(embedRow()).toHaveTextContent('Off');
-    expect(within(student).getByRole('row', { name: /student-chat-8b/ })).toHaveTextContent('On');
+    expect(rowOf('student-chat-8b')).toHaveTextContent('On');
 
     await user.click(within(embedRow()).getByRole('button', { name: 'Turn on student-embed' }));
 
@@ -93,8 +102,8 @@ describe('model catalogue', () => {
   it('offers_no_on_off_switch_to_someone_who_cannot_configure_the_gateway', async () => {
     renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    const student = await screen.findByRole('table', { name: 'Models on the student tier' });
-    expect(within(student).queryByRole('columnheader', { name: 'Through the gateway' })).toBeNull();
+    const student = await screen.findByRole('list', { name: 'Models on the student tier' });
+    expect(within(student).queryByText('On')).toBeNull();
     expect(within(student).queryByRole('button', { name: /Turn off/ })).toBeNull();
   });
 
@@ -116,6 +125,7 @@ describe('model catalogue', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
 
+    await user.click(await screen.findByRole('button', { name: 'Request a model switch' }));
     const form = await screen.findByRole('form', { name: 'Request a model switch' });
     await user.selectOptions(within(form).getByRole('combobox', { name: 'Switch away from' }), 'student-chat-8b');
     await user.type(within(form).getByRole('textbox', { name: 'Switch to' }), 'student-chat-14b');
@@ -138,6 +148,7 @@ describe('model catalogue', () => {
   it('offers_only_models_of_the_same_use_to_switch_away_from', async () => {
     const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
 
+    await user.click(await screen.findByRole('button', { name: 'Request a model switch' }));
     const form = await screen.findByRole('form', { name: 'Request a model switch' });
     const current = within(form).getByRole('combobox', { name: 'Switch away from' });
     expect(within(current).getByRole('option', { name: 'student-chat-8b' })).toBeInTheDocument();
@@ -160,6 +171,7 @@ describe('model catalogue', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
 
+    await user.click(await screen.findByRole('button', { name: 'Request a model switch' }));
     const form = await screen.findByRole('form', { name: 'Request a model switch' });
     await user.type(within(form).getByRole('textbox', { name: 'Switch to' }), 'student-chat-14b');
     await user.type(within(form).getByRole('textbox', { name: 'Reason' }), 'Longer context');
@@ -196,8 +208,8 @@ describe('model catalogue', () => {
   it('lists_every_request_with_its_state_in_words', async () => {
     renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    const history = await screen.findByRole('table', { name: 'Model switch requests' });
-    const rows = within(history).getAllByRole('row').slice(1);
+    const history = await screen.findByRole('list', { name: 'Model switch requests' });
+    const rows = within(history).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('Add researcher-chat-70b');
     expect(rows[0]).toHaveTextContent('Waiting');
     expect(rows[1]).toHaveTextContent('student-chat-3b to student-chat-8b');
@@ -209,7 +221,7 @@ describe('model catalogue', () => {
     server.use(http.get('*/api/admin/model-switches', () => HttpResponse.json({ switches: [] })));
     renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    expect(await screen.findByRole('heading', { name: 'No switch has been requested' })).toBeInTheDocument();
+    expect(await screen.findByText('No switch has been requested yet.')).toBeInTheDocument();
   });
 
   it('denies_a_student', async () => {

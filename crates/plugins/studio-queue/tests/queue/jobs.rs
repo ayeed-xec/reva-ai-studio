@@ -300,6 +300,14 @@ async fn opening_the_board_only_reads_and_leaves_admission_to_the_background_job
 }
 
 #[tokio::test]
+async fn held_jobs_are_looked_at_every_minute_without_anyone_opening_the_page() -> TestResult {
+    let lab = lab(3).await?;
+
+    assert!(lab.admission_runs_every_minute());
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_second_admission_pass_waits_for_the_one_that_holds_the_lease() -> TestResult {
     let lab = lab(3).await?;
     lab.bookings.set(1);

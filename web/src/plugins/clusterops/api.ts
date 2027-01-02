@@ -14,6 +14,7 @@ export type ClusterSpace = Schemas['ClusterSpace'];
 export type ClusterAlert = Schemas['ClusterAlert'];
 export type ClusterCheck = Schemas['ClusterCheck'];
 export type ClusterProgram = Schemas['ClusterProgram'];
+export type ClusterPrograms = Schemas['ClusterPrograms'];
 export type ClusterService = Schemas['ClusterService'];
 export type ClusterContainer = Schemas['ClusterContainer'];
 export type ClusterEvent = Schemas['ClusterEvent'];
@@ -288,6 +289,12 @@ export const healthWords: Record<ProgramHealth, { label: string; tone: PillTone 
   finished: { label: 'Finished', tone: 'neutral' },
   failed: { label: 'Stopped with an error', tone: 'err' },
 };
+
+const healthy: readonly ProgramHealth[] = ['running', 'starting', 'finished'];
+
+export function troubled(program: { health: ProgramHealth }) {
+  return !healthy.includes(program.health);
+}
 
 export const outcomeWords: Record<ClusterOutcome, { label: string; tone: PillTone }> = {
   done: { label: 'Done', tone: 'ok' },

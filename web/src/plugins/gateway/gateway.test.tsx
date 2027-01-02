@@ -121,13 +121,10 @@ describe('model gateway', () => {
     const table = await screen.findByRole('table', { name: 'Usage by class over the last 24 hours' });
     expect(cellsOf(within(table).getByRole('row', { name: /Live class/ }))).toEqual([
       'Live class',
-      '1840',
-      '0',
-      '97',
-      '212',
-      '188906',
-      '0.0 s',
-      '0.6 s',
+      '1,8400 refused',
+      '21297 clamped',
+      '1,88,906',
+      '0.6 s0.0 s in the queue',
     ]);
   });
 
@@ -138,21 +135,16 @@ describe('model gateway', () => {
     const table = await screen.findByRole('table', { name: 'Usage by class over the last 24 hours' });
     expect(cellsOf(within(table).getByRole('row', { name: /Chat \(no class\)/ }))).toEqual([
       'Chat (no class)',
-      '60',
-      '2',
-      '–',
-      '3',
-      '9094',
-      '–',
+      '602 refused',
+      '3No class limits',
+      '9,094',
       '–',
     ]);
-    expect(cellsOf(within(table).getByRole('row', { name: /Total/ })).slice(0, 6)).toEqual([
+    expect(cellsOf(within(table).getByRole('row', { name: /Total/ })).slice(0, 4)).toEqual([
       'Total',
-      '1900',
-      '2',
-      '97',
-      '215',
-      '198000',
+      '1,9002 refused',
+      '21597 clamped',
+      '1,98,000',
     ]);
   });
 
@@ -273,14 +265,41 @@ describe('model gateway', () => {
         return HttpResponse.json({ lab_id: params.lab, priority: 'live_class', caps: settings.lab_caps });
       }),
     );
+    server.use(http.get('*/api/labs/labs', () => HttpResponse.json({ labs: [{ slug: 'g09-sentiment', title: 'Sentiment' }] })));
     const { user } = renderStudio({ plugins, nav: adminNav, path });
 
     expect(await screen.findByRole('heading', { name: 'No lab has caps of its own' })).toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', { name: 'Lab id' }), 'g09-sentiment');
+    await user.click(screen.getByText('Set caps for a lab'));
+    await user.type(await screen.findByRole('combobox', { name: 'Lab id' }), 'g09-sentiment');
+    expect(await screen.findByText('Sentiment')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Save lab caps' }));
 
     expect(await screen.findByText('Saved the caps for g09-sentiment.')).toBeInTheDocument();
     expect(saved).toMatchObject({ lab: 'g09-sentiment', priority: 'live_class' });
+  });
+
+  it('asks_before_a_person_loses_their_caps_and_says_when_it_failed', async () => {
+    const [person] = users;
+    let asked = 0;
+    server.use(
+      ...serveGateway([
+        { user_id: person?.id ?? '', caps: { prompt_tokens: 2048, completion_tokens: 256 }, reason: 'Exam adjustment' },
+      ]),
+      http.delete('*/api/gateway/people/:user', () => {
+        asked += 1;
+        return HttpResponse.json({ code: 'unavailable', message: 'The caps could not be removed.' }, { status: 503 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: adminNav, path });
+
+    await user.click(
+      await screen.findByRole('button', { name: `Remove the personal caps of ${person?.display_name ?? ''}` }),
+    );
+    expect(asked).toBe(0);
+    await user.click(screen.getByRole('button', { name: 'Remove caps' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The caps could not be removed.');
+    expect(asked).toBe(1);
   });
 
   it('names_people_with_caps_of_their_own', async () => {
@@ -297,6 +316,8 @@ describe('model gateway', () => {
     const table = await screen.findByRole('table', { name: 'People with caps of their own' });
     expect(await within(table).findByText(person?.display_name ?? 'missing fixture')).toBeInTheDocument();
     expect(within(table).getByText('Exam adjustment')).toBeInTheDocument();
+    expect(within(table).getByText('2,048 prompt')).toBeInTheDocument();
+    expect(within(table).getByText('256 answer')).toBeInTheDocument();
   });
 
   it('lists_each_model_with_what_it_is_used_for', async () => {

@@ -3,6 +3,8 @@ export type MarkdownBlock =
   | { kind: 'paragraph'; text: string }
   | { kind: 'bullets'; items: string[] }
   | { kind: 'numbers'; items: string[]; start: number }
+  | { kind: 'quote'; text: string }
+  | { kind: 'table'; header: string[]; rows: string[][] }
   | { kind: 'code'; text: string };
 
 export type InlinePiece =
@@ -17,8 +19,25 @@ const headingPattern = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
 const bulletPattern = /^\s*[-*+]\s+(.*)$/;
 const numberPattern = /^\s*(\d{1,9})[.)]\s+(.*)$/;
 
+const quotePattern = /^\s{0,3}>\s?(.*)$/;
+const tableRulePattern = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+function startsTable(lines: readonly string[], index: number) {
+  const rule = lines[index + 1] ?? '';
+  return (lines[index] ?? '').includes('|') && rule.includes('|') && tableRulePattern.test(rule);
+}
+
+function rowCells(line: string) {
+  return line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim());
+}
+
 function startsBlock(line: string) {
-  return fencePattern.test(line) || headingPattern.test(line) || bulletPattern.test(line) || numberPattern.test(line);
+  return quotePattern.test(line) || fencePattern.test(line) || headingPattern.test(line) || bulletPattern.test(line) || numberPattern.test(line);
 }
 
 function listItems(lines: readonly string[], from: number, pattern: RegExp, group: number) {
@@ -81,8 +100,32 @@ export function markdownBlocks(source: string): MarkdownBlock[] {
       index = next;
       continue;
     }
+    const quote: string[] = [];
+    for (let match = quotePattern.exec(line); match !== null; match = quotePattern.exec(lines[index] ?? '')) {
+      quote.push((match[1] ?? '').trim());
+      index += 1;
+    }
+    if (quote.length > 0) {
+      blocks.push({ kind: 'quote', text: quote.join(' ').trim() });
+      continue;
+    }
+    if (startsTable(lines, index)) {
+      const rows: string[][] = [];
+      index += 2;
+      while ((lines[index] ?? '').includes('|')) {
+        rows.push(rowCells(lines[index] ?? ''));
+        index += 1;
+      }
+      blocks.push({ kind: 'table', header: rowCells(line), rows });
+      continue;
+    }
     const paragraph: string[] = [];
-    while (index < lines.length && (lines[index] ?? '').trim() !== '' && !startsBlock(lines[index] ?? '')) {
+    while (
+      index < lines.length &&
+      (lines[index] ?? '').trim() !== '' &&
+      !startsBlock(lines[index] ?? '') &&
+      !startsTable(lines, index)
+    ) {
       paragraph.push((lines[index] ?? '').trim());
       index += 1;
     }

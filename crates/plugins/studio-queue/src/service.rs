@@ -120,13 +120,7 @@ pub(crate) async fn submit(
     let mounts = dataset_mounts(desk, owner, &datasets).await?;
     let now = state.clock.now();
     let windows = store::approved_windows(state.db.pool(), owner.as_uuid(), now).await?;
-    domain::admit(
-        gpu_shares,
-        hours(max_run_hours),
-        &windows,
-        now,
-        settings.offset,
-    )?;
+    domain::admit(gpu_shares, hours(max_run_hours), &windows, now)?;
     domain::require_gpu_time(
         gpu_shares,
         max_run_hours,
@@ -245,13 +239,7 @@ pub(crate) async fn resume(
     let (image, gpu_shares, max_run_hours) = checked_job(settings, &job)?;
     let now = state.clock.now();
     let windows = store::approved_windows(pool, owner.as_uuid(), now).await?;
-    domain::admit(
-        gpu_shares,
-        hours(max_run_hours),
-        &windows,
-        now,
-        settings.offset,
-    )?;
+    domain::admit(gpu_shares, hours(max_run_hours), &windows, now)?;
     domain::require_gpu_time(
         gpu_shares,
         max_run_hours,

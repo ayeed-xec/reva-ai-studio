@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../ui/Button';
+import { DialogActions } from '../../ui/Dialog';
 import { Field, Select, TextInput } from '../../ui/Field';
-import { Panel } from '../../ui/Panel';
 import { useToasts } from '../../ui/toasts';
 import { accessKey, giveRole, type AccessPersonRoles, type AccessRole } from './api';
 import { appliesTo, endOfDay, type Places } from './places';
@@ -50,11 +50,9 @@ export function GiveRoleForm({ person, roles, places, onDone }: GiveRoleFormProp
     setPlaceId('');
   }
 
-  const title = `Give a role to ${person.display_name}`;
   return (
-    <Panel title={title}>
-      <form aria-label={title} onSubmit={submit} className="flex flex-col gap-4">
-        <div className="grid gap-3 md:grid-cols-3">
+      <form aria-label={`Give a role to ${person.display_name}`} onSubmit={submit} className="flex flex-col gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Role">
             {(control) => (
               <Select
@@ -113,13 +111,12 @@ export function GiveRoleForm({ person, roles, places, onDone }: GiveRoleFormProp
             {give.error.message}
           </p>
         )}
-        <div className="flex gap-2">
+        <DialogActions>
+          <Button onClick={onDone}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={give.isPending}>
             Give role
           </Button>
-          <Button onClick={onDone}>Cancel</Button>
-        </div>
+        </DialogActions>
       </form>
-    </Panel>
   );
 }

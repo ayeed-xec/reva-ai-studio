@@ -1,37 +1,53 @@
 import { useQuery } from '@tanstack/react-query';
 import { QueryStatus } from '../../../shell/QueryStatus';
+import { buttonClass } from '../../../ui/Button';
 import { PageHead } from '../../../ui/PageHead';
 import { Panel } from '../../../ui/Panel';
 import { Pill } from '../../../ui/Pill';
 import { Table } from '../../../ui/Table';
 import { EmptyState } from '../../../ui/states';
+import { UpdatedAgo } from '../../../ui/UpdatedAgo';
 import { alertsQuery, checksQuery, linksQuery, type ClusterAlert, type ClusterCheck } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { Row, Rows } from '../Rows';
 import { formatDateTime } from '../../../ui/formatDate';
 
-const linkClass =
-  'inline-flex h-8 items-center rounded-box border border-line-strong bg-bg px-3 text-sm font-medium text-ink no-underline hover:bg-hover';
+function severityWord(severity: string | null) {
+  return severity === null ? 'Not stated' : `${severity.charAt(0).toUpperCase()}${severity.slice(1)}`;
+}
 
-const alertColumns = [
-  { header: 'Alert', cell: (alert: ClusterAlert) => alert.name },
-  {
-    header: 'How serious',
-    cell: (alert: ClusterAlert) => (
-      <Pill tone={alert.severity === 'critical' ? 'err' : 'warn'}>{alert.severity ?? 'Not stated'}</Pill>
-    ),
-  },
-  { header: 'What it says', cell: (alert: ClusterAlert) => alert.summary ?? 'No description' },
-  { header: 'Since', cell: (alert: ClusterAlert) => (alert.since === null ? 'Unknown' : formatDateTime(alert.since)) },
-];
+function isCritical(alert: ClusterAlert) {
+  return alert.severity === 'critical';
+}
+
+function AlertRow({ alert }: { alert: ClusterAlert }) {
+  return (
+    <Row
+      title={alert.summary ?? 'No description'}
+      code={alert.name}
+      status={<Pill tone={isCritical(alert) ? 'err' : 'warn'}>{severityWord(alert.severity)}</Pill>}
+      facts={alert.since === null ? 'Since an unknown time' : `Since ${formatDateTime(alert.since)}`}
+    />
+  );
+}
 
 const checkColumns = [
-  { header: 'Source', cell: (check: ClusterCheck) => check.source },
+  {
+    header: 'Source',
+    cell: (check: ClusterCheck) => (
+      <span className="flex flex-col gap-0.5">
+        <span className="font-mono">{check.source}</span>
+        {check.last_error === null ? null : (
+          <span className="text-xs break-words text-muted">{`Last error: ${check.last_error}`}</span>
+        )}
+      </span>
+    ),
+  },
   { header: 'Answering', cell: (check: ClusterCheck) => String(check.answering), numeric: true },
   {
     header: 'Silent',
     cell: (check: ClusterCheck) => (check.silent === 0 ? 'None' : <Pill tone="err">{`${String(check.silent)} silent`}</Pill>),
   },
-  { header: 'Last error', cell: (check: ClusterCheck) => check.last_error ?? 'None' },
 ];
 
 export default function AlertsPage() {
@@ -41,40 +57,42 @@ export default function AlertsPage() {
   return (
     <>
       <PageHead
-        title="Alerts and dashboards"
-        subtitle="Alerts firing in the cluster now, and whether monitoring still hears from every source."
-        actions={
-          links.data === undefined ? undefined : (
-            <>
-              <a className={linkClass} href={links.data.grafana} target="_blank" rel="noreferrer">
-                Open Grafana dashboards
-              </a>
-              <a className={linkClass} href={links.data.alertmanager} target="_blank" rel="noreferrer">
-                Open Alertmanager
-              </a>
-              <a className={linkClass} href={links.data.prometheus} target="_blank" rel="noreferrer">
-                Open Prometheus
-              </a>
-            </>
-          )
-        }
+        title="Alerts"
+        subtitle="What is firing in the cluster now."
+        actions={<UpdatedAgo at={alerts.dataUpdatedAt} />}
       />
       <ConsoleLinks />
-      <Panel title="Firing now" flush={alerts.data !== undefined && alerts.data.length > 0}>
-        <QueryStatus query={alerts} loading="Loading the alerts" failure="The alerts could not be loaded">
-          {(list) =>
-            list.length === 0 ? (
-              <EmptyState
-                title="No alerts are firing"
-                detail="Nothing needs attention now. Open the Grafana dashboards to look at trends."
-              />
-            ) : (
-              <Table caption="Firing alerts" columns={alertColumns} rows={list} rowKey={(alert) => `${alert.name}-${alert.since ?? ''}-${alert.summary ?? ''}`} />
-            )
-          }
-        </QueryStatus>
-      </Panel>
-      <Panel title="Monitoring sources" flush={checks.data !== undefined && checks.data.length > 0}>
+      <QueryStatus query={alerts} loading="Loading the alerts" failure="The alerts could not be loaded">
+        {(list) =>
+          list.length === 0 ? (
+            <EmptyState title="No alerts are firing" detail="Open the Grafana dashboards to look at trends." />
+          ) : (
+            <Rows label="Firing alerts">
+              {[...list.filter(isCritical), ...list.filter((alert) => !isCritical(alert))].map((alert) => (
+                <AlertRow key={`${alert.name}-${alert.since ?? ''}-${alert.summary ?? ''}`} alert={alert} />
+              ))}
+            </Rows>
+          )
+        }
+      </QueryStatus>
+      {links.data === undefined ? null : (
+        <nav aria-label="Dashboards" className="flex flex-wrap gap-2">
+          <a className={buttonClass()} href={links.data.grafana} target="_blank" rel="noreferrer">
+            Open Grafana dashboards
+          </a>
+          <a className={buttonClass()} href={links.data.alertmanager} target="_blank" rel="noreferrer">
+            Open Alertmanager
+          </a>
+          <a className={buttonClass()} href={links.data.prometheus} target="_blank" rel="noreferrer">
+            Open Prometheus
+          </a>
+        </nav>
+      )}
+      {alerts.isError && checks.isError ? null : (
+      <Panel
+        title="Monitoring sources"
+        description="Whether monitoring still hears from every part of the cluster."
+        flush={checks.data !== undefined && checks.data.length > 0}>
         <QueryStatus query={checks} loading="Loading the monitoring sources" failure="The monitoring sources could not be loaded">
           {(list) =>
             list.length === 0 ? (
@@ -88,6 +106,7 @@ export default function AlertsPage() {
           }
         </QueryStatus>
       </Panel>
+      )}
     </>
   );
 }

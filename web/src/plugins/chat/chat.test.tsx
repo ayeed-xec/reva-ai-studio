@@ -39,7 +39,7 @@ describe('chat', () => {
   it('starts_with_a_clear_empty_state_and_example_questions', async () => {
     const { user } = renderStudio({ plugins, path: '/chat' });
 
-    expect(await screen.findByRole('heading', { name: 'Start a conversation' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'What do you want to understand?' })).toBeInTheDocument();
     expect(screen.queryByText(/access key/)).toBeNull();
     expect(screen.getAllByText(/It can be wrong, so check important answers/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('button', { name: 'What is overfitting and how do I spot it?' }));
@@ -251,7 +251,7 @@ describe('models', () => {
   it('captions_the_list_for_a_student_as_models_for_classes', async () => {
     renderStudio({ plugins, nav: r0StudentNav, path: '/models' });
 
-    expect(await screen.findByRole('table', { name: 'Models for classes' })).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Models for classes' })).toBeInTheDocument();
   });
 
   it('lists_the_student_models_for_faculty', async () => {
@@ -489,6 +489,67 @@ describe('saved chats', () => {
     expect(bodies[1]).toHaveProperty('conversation_id', saved.id);
     const items = within(conversation).getAllByRole('listitem');
     expect(items.map((item) => item.dataset.marker ?? 'turn')).toEqual(['turn', 'summary', 'turn']);
+  });
+
+  it('asks_the_same_question_again_after_a_failure_and_saves_the_answer', async () => {
+    const kept: { question: string; status: string }[][] = [];
+    server.use(
+      failApi('/api/chat/completions', 503, 'The model service is not answering.', 'post'),
+      http.post('*/api/chat/conversations', async ({ request }) => {
+        const form = (await request.json()) as { turns: { question: string; status: string }[] };
+        kept.push(form.turns.map(({ question, status }) => ({ question, status })));
+        return HttpResponse.json({ ...saved, turns: form.turns }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, path: '/chat' });
+    await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'Hello');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByRole('alert');
+    server.use(
+      streamChat([
+        'event: token\ndata: {"text":"Back again."}\n\n',
+        'event: done\ndata: {"reason":"stop","prompt_tokens":4,"completion_tokens":1}\n\n',
+      ]),
+    );
+    await user.click(screen.getByRole('button', { name: 'Ask again' }));
+
+    const conversation = screen.getByRole('list', { name: 'Conversation' });
+    expect(await within(conversation).findByText('Back again.')).toBeInTheDocument();
+    expect(within(conversation).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.queryByText('The model service is not answering.')).toBeNull();
+    await expect.poll(() => kept).toEqual([[{ question: 'Hello', status: 'complete' }]]);
+  });
+
+  it('says_in_plain_words_that_the_connection_is_gone', async () => {
+    server.use(http.post('*/api/chat/completions', () => HttpResponse.error()));
+    const { user } = renderStudio({ plugins, path: '/chat' });
+    await user.type(await screen.findByRole('textbox', { name: 'Message' }), 'Hello');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The studio could not be reached.');
+    expect(screen.getByRole('button', { name: 'Ask again' })).toBeInTheDocument();
+  });
+
+  it('deletes_a_saved_chat_only_after_a_confirmation', async () => {
+    const deleted: string[] = [];
+    server.use(
+      serveApi('/api/chat/conversations', {
+        conversations: [{ id: saved.id, title: saved.title, model: saved.model, turns: 1, updated_at: saved.updated_at }],
+      }),
+      serveApi(`/api/chat/conversations/${saved.id}`, saved),
+      http.delete('*/api/chat/conversations/:id', ({ params }) => {
+        deleted.push(String(params.id));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, path: '/chat' });
+    await user.click(await screen.findByRole('button', { name: /What is a tensor\?/ }));
+    await user.click(await screen.findByRole('button', { name: 'Delete this chat' }));
+    expect(deleted).toEqual([]);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByRole('heading', { name: 'What do you want to understand?' })).toBeInTheDocument();
+    expect(deleted).toEqual([saved.id]);
   });
 
   it('says_how_the_chat_teaches', async () => {

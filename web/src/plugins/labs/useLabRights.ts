@@ -5,6 +5,7 @@ import { batchChoicesQuery } from './api';
 export function useLabRights(lab: string) {
   const rights = useRights();
   return {
+    loaded: rights.loaded,
     canEdit: rights.onLab('labs.author', lab),
     canManage: rights.onLab('labs.manage_team', lab),
   };

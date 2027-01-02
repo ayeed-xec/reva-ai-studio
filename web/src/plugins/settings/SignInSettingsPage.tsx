@@ -18,7 +18,7 @@ function InForce({ view }: { view: SignInSettingsView }) {
   const { now } = view;
   return (
     <Panel
-      title="In force now"
+      title="How people sign in now"
       actions={<Pill tone="info">{sourceLabels[now.source]}</Pill>}
     >
       <div className="flex flex-col gap-2 text-sm text-text">
@@ -67,7 +67,7 @@ export default function SignInSettingsPage() {
     <>
       <PageHead
         title="Sign-in"
-        subtitle="Choose how people sign in. Nothing changes for them until you test the new settings and turn them on."
+        subtitle="New sign-in settings change nothing until you test them and turn them on."
       />
       <QueryStatus
         query={view}
@@ -75,14 +75,17 @@ export default function SignInSettingsPage() {
         failure="The sign-in settings could not be loaded"
       >
         {(loaded) => (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-6">
             <InForce view={loaded} />
             <SignInForm
               key={loaded.draft?.saved.saved_at ?? "new"}
               view={loaded}
             />
             {loaded.draft === null ? null : (
-              <SignInSteps draft={loaded.draft} />
+              <SignInSteps
+                draft={loaded.draft}
+                emergencyAdmin={loaded.emergency_admin}
+              />
             )}
             <AcceptedPeople
               key={JSON.stringify([

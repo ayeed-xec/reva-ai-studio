@@ -1,4 +1,4 @@
-import { Button } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Panel } from '../../ui/Panel';
 import { Pill, type PillTone } from '../../ui/Pill';
 import type { AllocatedSlice } from './api';
@@ -22,7 +22,7 @@ function occupant(slice: AllocatedSlice): string {
   }
   return holding.starts_at === null || holding.ends_at === null
     ? holding.holder_name
-    : `${holding.holder_name} · ${span(holding.starts_at, holding.ends_at)}`;
+    : `${holding.holder_name}, ${span(holding.starts_at, holding.ends_at)}`;
 }
 
 interface SliceCardProps {
@@ -35,36 +35,38 @@ interface SliceCardProps {
 function SliceCard({ slice, compared, busy, onRelease }: SliceCardProps) {
   const look = standing(slice);
   const holding = slice.holding;
+  const name = `GPU share ${slice.id} (${String(slice.size_gb)} GB)`;
   return (
     <section
-      aria-label={`${slice.id} · GPU share (${String(slice.size_gb)} GB)`}
-      className="flex flex-col gap-2 rounded-box border border-line px-3 py-2.5"
+      aria-label={name}
+      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 py-4 first:pt-0 last:pb-0"
     >
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-ink">{`${slice.id} · GPU share (${String(slice.size_gb)} GB)`}</h3>
-          <p className="text-xs text-muted">{slice.purpose}</p>
-        </div>
-        <div className="flex flex-wrap justify-end gap-1">
-          {slice.checked || !compared ? null : <Pill tone="neutral">Not compared yet</Pill>}
-          {slice.drift ? <Pill tone="err">Unbooked use</Pill> : null}
-          <Pill tone={look.tone}>{look.label}</Pill>
-        </div>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <h3 className="text-base font-medium text-ink">{name}</h3>
+        <p className="text-sm text-text">{occupant(slice)}</p>
+        <p className="text-xs text-muted">{slice.purpose}</p>
       </div>
-      <p className="text-sm text-text">{occupant(slice)}</p>
-      {holding === null ? null : (
-        <div>
-          <Button
+      <div className="flex flex-wrap items-center gap-2">
+        {slice.checked || !compared ? null : <Pill tone="neutral">Not compared yet</Pill>}
+        {slice.drift ? <Pill tone="err">Unbooked use</Pill> : null}
+        <Pill tone={look.tone}>{look.label}</Pill>
+        {holding === null ? null : (
+          <ConfirmButton
+            size="sm"
+            title={`Stop and release ${name}?`}
+            detail="A running session stops now, and the GPU share becomes free for others."
+            confirm="Stop and release it"
+            danger
             aria-label={`Stop and release ${slice.id}`}
             disabled={busy}
-            onClick={() => {
+            onConfirm={() => {
               onRelease(holding.id);
             }}
           >
             Stop and release
-          </Button>
-        </div>
-      )}
+          </ConfirmButton>
+        )}
+      </div>
     </section>
   );
 }
@@ -79,10 +81,10 @@ interface SliceCardsProps {
 export function SliceCards({ slices, compared, busy, onRelease }: SliceCardsProps) {
   const nodes = [...new Set(slices.map((slice) => slice.node))];
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-4">
+    <div className="grid items-start gap-6 lg:grid-cols-2">
       {nodes.map((node) => (
         <Panel key={node} title={node}>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
+          <div className="flex flex-col divide-y divide-line/70">
             {slices
               .filter((slice) => slice.node === node)
               .map((slice) => (

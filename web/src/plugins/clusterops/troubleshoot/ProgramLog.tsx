@@ -11,6 +11,7 @@ export function ProgramLog({ namespace, name }: { namespace: string; name: strin
   return (
     <Panel
       title="Its log"
+      description="It often names the error that made the program stop."
       actions={
         <Button
           onClick={() => {
@@ -30,13 +31,11 @@ export function ProgramLog({ namespace, name }: { namespace: string; name: strin
             text === '' ? (
               <p className="text-sm text-muted">The log is empty.</p>
             ) : (
-              <pre className="max-h-96 overflow-auto rounded-box border border-line bg-side p-3 font-mono text-xs">{text}</pre>
+              <pre className="max-h-96 overflow-auto rounded-box bg-side p-4 font-mono text-xs">{text}</pre>
             )
           }
         </QueryStatus>
-      ) : (
-        <p className="text-sm text-muted">The log often names the error that made the program stop.</p>
-      )}
+      ) : null}
     </Panel>
   );
 }

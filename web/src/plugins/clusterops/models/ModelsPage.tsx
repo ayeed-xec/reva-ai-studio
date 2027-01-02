@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { QueryStatus } from '../../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../../ui/Button';
+import { ConfirmButton } from '../../../ui/Dialog';
 import { Field, Select, TextInput } from '../../../ui/Field';
 import { PageHead } from '../../../ui/PageHead';
 import { Panel } from '../../../ui/Panel';
 import { Pill } from '../../../ui/Pill';
-import { Table } from '../../../ui/Table';
+import { formatDateTime } from '../../../ui/formatDate';
 import { EmptyState } from '../../../ui/states';
 import { ChangePanel } from '../actions/ChangePanel';
 import {
@@ -19,9 +20,9 @@ import {
   type ClusterFolder,
   type ClusterServerFiles,
   type ClusterTransfer,
-  type ClusterUpload,
 } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { Row, Rows } from '../Rows';
 import { CheckPills } from './ModelCheck';
 
 const transferWords = {
@@ -60,8 +61,8 @@ export default function ModelsPage() {
   return (
     <>
       <PageHead
-        title="Download and clean up model files"
-        subtitle="The model and dataset folders kept on each serving server, how big they are and which engine uses each. Add a model from Hugging Face or this computer, or delete a folder no engine uses."
+        title="Model files"
+        subtitle="Model and dataset folders on each serving server. A folder can be deleted once no engine uses it."
         actions={
           <ButtonLink variant="primary" to="/clusterops/models/add">
             Add a model
@@ -107,50 +108,11 @@ function ServerFolders({
   onChange: (action: ClusterAction) => void;
 }) {
   const scan = server.scan;
-  const columns = [
-    { header: 'Folder', cell: (folder: ClusterFolder) => folder.name },
-    {
-      header: 'Kind',
-      cell: (folder: ClusterFolder) => (folder.kind === 'model' ? 'Model' : 'Dataset'),
-    },
-    {
-      header: 'Size',
-      cell: (folder: ClusterFolder) => size(folder.size_kb),
-      numeric: true,
-    },
-    {
-      header: 'Check',
-      cell: (folder: ClusterFolder) => (folder.kind === 'model' ? <CheckPills check={folder.check} /> : ''),
-    },
-    {
-      header: 'Used by',
-      cell: (folder: ClusterFolder) =>
-        folder.used_by.length === 0 ? 'Nothing' : <Pill tone="info">{folder.used_by.join(', ')}</Pill>,
-    },
-    {
-      header: 'Delete',
-      cell: (folder: ClusterFolder) =>
-        folder.used_by.length > 0 ? (
-          'In use'
-        ) : (
-          <Button
-            onClick={() => {
-              onChange({
-                kind: 'remove_model_folder',
-                server: server.server,
-                folder: folder.name,
-                dataset: folder.kind === 'dataset',
-              });
-            }}
-          >
-            {`Delete ${folder.name}`}
-          </Button>
-        ),
-    },
-  ];
+  const scanned = scan === null ? null : `${scanWords[scan.state]}: ${formatDateTime(scan.at)}`;
   return (
     <Panel
-      title={`${server.server} (${server.tier} tier)`}
+      title={server.server}
+      description={`Serves the ${server.tier} tier. ${scanned ?? 'The folders have not been checked yet'}.`}
       actions={
         <Button
           onClick={() => {
@@ -163,38 +125,66 @@ function ServerFolders({
       flush={scan !== null && scan.folders.length > 0}
     >
       {scan === null ? (
-        <EmptyState
-          title="The folders have not been checked yet"
-          detail="A small helper reads the folders and the list shows here within a minute."
-          action={
-            <Button
-              variant="primary"
-              onClick={() => {
-                onChange({ kind: 'scan_model_folders', server: server.server });
-              }}
-            >
-              Check folder sizes now
-            </Button>
-          }
-        />
+        <p className="text-sm text-muted">
+          Press Check folder sizes: a small helper reads the folders and the list shows here within a minute.
+        </p>
       ) : scan.folders.length === 0 ? (
-        <EmptyState
-          title={`${scanWords[scan.state]}: ${scan.at}`}
-          detail={
-            scan.state === 'unreadable'
-              ? "The check ran, but the studio's cluster account may not read its log (pods/log), so the folders cannot be listed. Ask the cluster administrator for get pods/log (RUNBOOK 9.13)."
-              : 'No model or dataset folders were found. Choose Add a model to download one from Hugging Face or upload one from your computer.'
-          }
-        />
+        <p className="max-w-[80ch] text-sm text-muted">
+          {scan.state === 'unreadable'
+            ? "The check ran, but the studio's cluster account may not read its log (pods/log), so the folders cannot be listed. Ask the cluster administrator for get pods/log (RUNBOOK 9.13)."
+            : 'No model or dataset folders were found. Choose Add a model to download one from Hugging Face or upload one from your computer.'}
+        </p>
       ) : (
-        <Table
-          caption={`${scanWords[scan.state]}: ${scan.at}`}
-          columns={columns}
-          rows={scan.folders}
-          rowKey={(folder) => `${folder.kind}/${folder.name}`}
-        />
+        <Rows label={`Folders on ${server.server}. ${scanned ?? ''}`}>
+          {scan.folders.map((folder) => (
+            <FolderRow
+              key={`${folder.kind}/${folder.name}`}
+              folder={folder}
+              onDelete={() => {
+                onChange({
+                  kind: 'remove_model_folder',
+                  server: server.server,
+                  folder: folder.name,
+                  dataset: folder.kind === 'dataset',
+                });
+              }}
+            />
+          ))}
+        </Rows>
       )}
     </Panel>
+  );
+}
+
+function FolderRow({ folder, onDelete }: { folder: ClusterFolder; onDelete: () => void }) {
+  const used = folder.used_by.length > 0;
+  return (
+    <Row
+      title={folder.name}
+      note={
+        used ? (
+          <>
+            Used by <span className="font-mono text-xs">{folder.used_by.join(', ')}</span>
+          </>
+        ) : (
+          'Not used by any engine'
+        )
+      }
+      status={folder.kind === 'model' ? <CheckPills check={folder.check} /> : undefined}
+      facts={
+        <>
+          <span className="block text-text">{size(folder.size_kb)}</span>
+          {folder.kind === 'model' ? 'Model' : 'Dataset'}
+        </>
+      }
+      actions={
+        used ? undefined : (
+          <Button size="sm" aria-label={`Delete ${folder.name}`} onClick={onDelete}>
+            Delete
+          </Button>
+        )
+      }
+    />
   );
 }
 
@@ -202,38 +192,24 @@ function Transfers({ transfers }: { transfers: ClusterTransfer[] }) {
   if (transfers.length === 0) {
     return null;
   }
-  const columns = [
-    { header: 'Folder', cell: (transfer: ClusterTransfer) => transfer.folder },
-    { header: 'Server', cell: (transfer: ClusterTransfer) => transfer.server },
-    {
-      header: 'Kind',
-      cell: (transfer: ClusterTransfer) => (transfer.kind === 'download' ? 'Download' : 'Copy'),
-    },
-    {
-      header: 'State',
-      cell: (transfer: ClusterTransfer) => (
-        <Pill tone={transferWords[transfer.state].tone}>{transferWords[transfer.state].label}</Pill>
-      ),
-    },
-    {
-      header: 'Arrived',
-      cell: (transfer: ClusterTransfer) =>
-        transfer.progress_kb === null ? '' : gigabytes(transfer.progress_kb * 1024),
-      numeric: true,
-    },
-    {
-      header: 'Note',
-      cell: (transfer: ClusterTransfer) => transfer.note ?? '',
-    },
-  ];
   return (
-    <Panel title="Downloads and copies" flush>
-      <Table
-        caption="Recent downloads and copies. Press Check folder sizes when one is done."
-        columns={columns}
-        rows={transfers}
-        rowKey={(transfer) => transfer.job}
-      />
+    <Panel title="Downloads and copies" description="Press Check folder sizes when one is done." flush>
+      <Rows label="Recent downloads and copies">
+        {transfers.map((transfer) => (
+          <Row
+            key={transfer.job}
+            title={transfer.folder}
+            note={
+              <>
+                {`${transfer.kind === 'download' ? 'Download' : 'Copy'} to ${transfer.server}`}
+                {transfer.note === null ? null : <span className="block text-text">{transfer.note}</span>}
+              </>
+            }
+            status={<Pill tone={transferWords[transfer.state].tone}>{transferWords[transfer.state].label}</Pill>}
+            facts={transfer.progress_kb === null ? undefined : `${gigabytes(transfer.progress_kb * 1024)} arrived`}
+          />
+        ))}
+      </Rows>
     </Panel>
   );
 }
@@ -249,49 +225,47 @@ function Uploads({ practice }: { practice: boolean }) {
   if (list.length === 0) {
     return null;
   }
-  const columns = [
-    { header: 'Folder', cell: (upload: ClusterUpload) => upload.folder },
-    {
-      header: 'Arrived',
-      cell: (upload: ClusterUpload) => `${gigabytes(upload.received_bytes)} of ${gigabytes(upload.total_bytes)}`,
-    },
-    {
-      header: 'Check',
-      cell: (upload: ClusterUpload) => <CheckPills check={upload.check} />,
-    },
-    {
-      header: 'Copies',
-      cell: (upload: ClusterUpload) =>
-        upload.copies.length === 0
-          ? practice
-            ? 'Not copied: practice mode sends nothing'
-            : 'Not copied yet'
-          : upload.copies.map((copy) => `${copy.server}: ${copy.state}`).join(', '),
-    },
-    {
-      header: 'Discard',
-      cell: (upload: ClusterUpload) => (
-        <Button
-          disabled={upload.copies.some((copy) => copy.state === 'waiting' || copy.state === 'sending')}
-          onClick={() => {
-            discard.mutate(upload.id);
-          }}
-        >
-          {`Discard ${upload.folder}`}
-        </Button>
-      ),
-    },
-  ];
   return (
-    <Panel title="Uploaded models" flush>
-      <Table
-        caption="Models uploaded to the studio's staging folder. Discard one once it is copied to its tier, to free the space."
-        columns={columns}
-        rows={list}
-        rowKey={(upload) => upload.id}
-      />
+    <Panel
+      title="Uploaded models"
+      description="Kept in the studio's staging folder. Discard one once it is copied to its tier, to free the space."
+      flush
+    >
+      <Rows label="Uploaded models">
+        {list.map((upload) => (
+          <Row
+            key={upload.id}
+            title={upload.folder}
+            note={
+              upload.copies.length === 0
+                ? practice
+                  ? 'Not copied: practice mode sends nothing'
+                  : 'Not copied yet'
+                : upload.copies.map((copy) => `${copy.server}: ${copy.state}`).join(', ')
+            }
+            status={<CheckPills check={upload.check} />}
+            facts={`${gigabytes(upload.received_bytes)} of ${gigabytes(upload.total_bytes)} arrived`}
+            actions={
+              <ConfirmButton
+                size="sm"
+                aria-label={`Discard ${upload.folder}`}
+                title={`Discard ${upload.folder}?`}
+                detail="The uploaded files are deleted from the staging folder. To use them again, upload them again."
+                confirm="Discard the upload"
+                danger
+                disabled={upload.copies.some((copy) => copy.state === 'waiting' || copy.state === 'sending')}
+                onConfirm={() => {
+                  discard.mutate(upload.id);
+                }}
+              >
+                Discard
+              </ConfirmButton>
+            }
+          />
+        ))}
+      </Rows>
       {discard.error === null ? null : (
-        <p role="alert" className="px-4 py-2 text-sm font-medium text-err">
+        <p role="alert" className="px-6 py-2 text-sm font-medium text-err">
           {discard.error.message}
         </p>
       )}
@@ -328,7 +302,7 @@ function DownloadForm({
 
   return (
     <Panel title="Download from Hugging Face">
-      <form aria-label="Download from Hugging Face" onSubmit={submit} className="grid gap-3 md:grid-cols-2">
+      <form aria-label="Download from Hugging Face" onSubmit={submit} className="grid items-start gap-x-8 gap-y-5 md:grid-cols-2">
         <Field label="Server" hint="A model must be on every server whose tier serves it.">
           {(control) => (
             <Select
@@ -387,7 +361,7 @@ function DownloadForm({
           <summary className="cursor-pointer text-sm font-medium text-ink">
             Gated models only (leave closed for public models)
           </summary>
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
+          <div className="mt-4 grid gap-x-8 gap-y-5 md:grid-cols-2">
             <Field
               label="Token secret"
               hint={
@@ -409,8 +383,8 @@ function DownloadForm({
             </Field>
           </div>
         </details>
-        <div className="flex items-end">
-          <Button type="submit" variant="primary">
+        <div className="flex justify-end md:col-span-2">
+          <Button type="submit">
             Review download
           </Button>
         </div>

@@ -116,6 +116,12 @@ export function weekSpan(week: string): string {
   return `${day(start)} to ${day(end)}`;
 }
 
+export function mondayOf(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`);
+  const past = (day.getUTCDay() + 6) % 7;
+  return new Date(day.getTime() - past * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 export function personLabel(person: InsightsPerson): string {
   return person.name ?? person.key;
 }
@@ -185,6 +191,8 @@ export function percentOf(rate: number | null): string {
 export function shownPercent(value: number | null): string {
   return value === null ? "—" : `${value.toFixed(0)}%`;
 }
+
+export const orNoData = (shown: string) => (shown === "—" ? "No data" : shown);
 
 function csvCell(value: string): string {
   const inert = /^[=+\-@]/.test(value) ? `'${value}` : value;

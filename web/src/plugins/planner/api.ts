@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
-import { answerOf, completed, studioApi } from '../../api/client';
+import { answerOf, completed, studioApi, StudioApiError } from '../../api/client';
 import type { components } from '../../api/schema';
+import { formatDateTime } from '../../ui/formatDate';
 
 type Schemas = components['schemas'];
 export type LabRequest = Schemas['LabRequest'];
@@ -11,10 +12,21 @@ export type BlockRequest = Schemas['BlockRequest'];
 export type PlannerDecision = Schemas['PlannerDecision'];
 export type PlannerAlternative = Schemas['PlannerAlternative'];
 
+export type Cohort = Schemas['CohortSummary'];
+export type Lab = Schemas['LabSummary'];
+
 export const teachingCohortsQuery = queryOptions({
   queryKey: ['planner', 'cohorts'],
-  queryFn: async () =>
-    (await answerOf(studioApi.GET('/api/people/teaching/cohorts'))).cohorts,
+  queryFn: async () => {
+    try {
+      return (await answerOf(studioApi.GET('/api/people/teaching/cohorts'))).cohorts;
+    } catch (refusal) {
+      if (refusal instanceof StudioApiError && refusal.status === 403) {
+        return (await answerOf(studioApi.GET('/api/people/cohorts'))).cohorts;
+      }
+      throw refusal;
+    }
+  },
 });
 
 export const publishedLabsQuery = queryOptions({
@@ -81,7 +93,7 @@ export function cancelReservation(
 export function describeAlternative(option: PlannerAlternative): string {
   switch (option.kind) {
     case 'other_time':
-      return `Another time: ${option.starts_at === undefined ? 'later' : new Date(option.starts_at).toLocaleString()}`;
+      return `Another time: ${option.starts_at === undefined ? 'later' : formatDateTime(option.starts_at)}`;
     case 'longer_lab':
       return `A longer lab of ${String(option.minutes ?? 0)} minutes`;
     case 'smaller_groups':
@@ -119,7 +131,15 @@ export const kindLabels: Record<Reservation['kind'], string> = {
 };
 
 export function toIso(local: string): string {
-  return new Date(local).toISOString();
+  return new Date(`${local.slice(0, 16)}:00+05:30`).toISOString();
+}
+
+export function toLocal(at: string | number): string {
+  return new Date(new Date(at).getTime() + 330 * 60_000).toISOString().slice(0, 16);
+}
+
+export function hasPassed(local: string): boolean {
+  return Date.parse(toIso(local)) < Date.now();
 }
 
 export type PlannerSettings = Schemas['PlannerSettings'];

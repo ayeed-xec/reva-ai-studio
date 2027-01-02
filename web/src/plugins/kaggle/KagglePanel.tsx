@@ -57,6 +57,7 @@ function Imports() {
     return null;
   }
   return (
+    <div className="-mx-6">
     <Table
       caption="Your Kaggle imports"
       rows={imports.data}
@@ -76,7 +77,7 @@ function Imports() {
         {
           header: 'Progress',
           cell: (entry: KaggleImport) => (
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col items-start gap-1">
               <Pill tone={importTones[entry.status]}>{importLabels[entry.status]}</Pill>
               {progress(entry) === null ? null : <span className="text-xs text-muted">{progress(entry)}</span>}
               {entry.message === null ? null : <span className="text-xs text-muted">{entry.message}</span>}
@@ -96,6 +97,7 @@ function Imports() {
         },
       ]}
     />
+    </div>
   );
 }
 
@@ -125,10 +127,11 @@ function Search() {
     <div className="flex flex-col gap-3">
       <form className="flex flex-wrap items-end gap-2" onSubmit={submit}>
         <div className="min-w-64 flex-1">
-          <Field label="Search Kaggle datasets" hint="A topic, such as iris or traffic signs. You can also paste a kaggle.com dataset address.">
+          <Field label="Search Kaggle datasets">
             {(control) => (
               <TextInput
                 {...control}
+                placeholder="A topic, or the address of a kaggle.com dataset"
                 value={words}
                 onChange={(event) => {
                   setWords(event.target.value);
@@ -137,7 +140,7 @@ function Search() {
             )}
           </Field>
         </div>
-        <Button type="submit" variant="primary">
+        <Button type="submit">
           Search
         </Button>
         {words.includes('kaggle.com/datasets/') ? (
@@ -153,13 +156,14 @@ function Search() {
       </form>
       <label className="flex items-center gap-2 text-sm text-text">
         <input
+          className="size-4 shrink-0 accent-action"
           type="checkbox"
           checked={inNotebook}
           onChange={() => {
             setInNotebook((now) => !now);
           }}
         />
-        Add each import to my notebook, so it appears in ~/datasets the next time my notebook starts
+        Add each import to my notebook. It appears in ~/datasets the next time my notebook starts.
       </label>
       {search === '' ? null : (
         <QueryStatus query={found} loading="Searching Kaggle" failure="Kaggle could not be searched">
@@ -167,6 +171,7 @@ function Search() {
             result.datasets.length === 0 ? (
               <p className="text-sm text-muted">Kaggle has no datasets that match. Try other words.</p>
             ) : (
+              <div className="-mx-6">
               <Table
                 caption={`Kaggle datasets for ${search}. You have ${size(result.left_bytes)} of storage left.`}
                 rows={result.datasets}
@@ -194,6 +199,7 @@ function Search() {
                     cell: (dataset: KaggleDataset) =>
                       dataset.fits ? (
                         <Button
+                          size="sm"
                           disabled={start.isPending}
                           aria-label={`Import ${dataset.title} to my datasets`}
                           onClick={() => {
@@ -208,6 +214,7 @@ function Search() {
                   },
                 ]}
               />
+              </div>
             )
           }
         </QueryStatus>
@@ -242,12 +249,12 @@ function Connect() {
     connect.mutate();
   };
   return (
-    <form className="flex flex-col gap-3 text-sm" onSubmit={submit}>
-      <p>
+    <form className="flex flex-col gap-5 text-sm" onSubmit={submit}>
+      <p className="max-w-[70ch] text-muted">
         Connect your own Kaggle account to import Kaggle datasets and to run notebooks on your own free Kaggle GPU. On
         kaggle.com, open Settings, then API, then Create New Token. Kaggle downloads a kaggle.json file.
       </p>
-      <Field label="Paste kaggle.json" hint="Open the file in a text editor and paste all of it here. Or fill in the two boxes below.">
+      <Field label="Paste kaggle.json" hint="Paste the whole file, or fill in the two boxes below.">
         {(control) => (
           <TextArea
             {...control}
@@ -259,7 +266,7 @@ function Connect() {
         )}
       </Field>
       {readKaggleJson(pasted) === null ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
           <Field label="Kaggle username">
             {(control) => (
               <TextInput
@@ -287,7 +294,7 @@ function Connect() {
           </Field>
         </div>
       ) : null}
-      <div>
+      <div className="flex justify-end">
         <Button type="submit" variant="primary" disabled={connect.isPending}>
           Connect Kaggle
         </Button>
@@ -346,12 +353,12 @@ export function KagglePanel() {
           account.state === 'not_connected' ? (
             <details className="text-sm">
               <summary className="cursor-pointer font-medium text-action">Connect your Kaggle account</summary>
-              <div className="mt-3">
+              <div className="mt-4">
                 <Connect />
               </div>
             </details>
           ) : (
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-6">
               <p className="text-sm text-muted">
                 Connected as {account.username ?? 'your Kaggle account'}. Imports count towards your storage and start
                 as private datasets. Check each dataset&apos;s licence on Kaggle before you share it.

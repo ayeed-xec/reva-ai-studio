@@ -34,12 +34,21 @@ export function termStart(today: string): string {
   return `${String(year)}-${(month ?? 1) >= 7 ? "07" : "01"}-01`;
 }
 
+export function withoutIdleHours(usage: GpuUsageReport): GpuUsageReport {
+  return {
+    ...usage,
+    series: usage.series.map((point) => (point.people === 0 ? { ...point, gpu_hours: 0 } : point)),
+  };
+}
+
 export function usageQuery(period: UsagePeriod) {
   return queryOptions({
     queryKey: ["monitoring", "usage", period],
-    queryFn: () =>
-      answerOf(
-        studioApi.GET("/api/monitoring/usage", { params: { query: period } }),
+    queryFn: async () =>
+      withoutIdleHours(
+        await answerOf(
+          studioApi.GET("/api/monitoring/usage", { params: { query: period } }),
+        ),
       ),
   });
 }

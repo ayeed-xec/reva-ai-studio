@@ -1,21 +1,17 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type ChangeEvent } from 'react';
 import { Button } from '../../ui/Button';
-import { Field, TextInput } from '../../ui/Field';
+import { controlShape, Field } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { useToasts } from '../../ui/toasts';
 import {
-  cohortQuery,
-  cohortsQuery,
   importRoster,
   previewRoster,
-  taughtCohortQuery,
-  taughtCohortsQuery,
-  usersQuery,
   type CohortSummary,
   type RosterRoute,
 } from './api';
 import { students } from './describe';
+import { refreshRoster } from './refreshRoster';
 import { RosterReportView } from './RosterReportView';
 
 interface ChosenFile {
@@ -36,6 +32,8 @@ function readText(file: File): Promise<string> {
   });
 }
 
+const fileInput = `${controlShape} cursor-pointer py-1.5 file:mr-3 file:h-8 file:cursor-pointer file:rounded-pill file:border-0 file:bg-bg file:px-3.5 file:text-sm file:font-medium file:text-ink`;
+
 const template = `data:text/csv;charset=utf-8,${encodeURIComponent('roll_number,name,email\n21CS001,Asha Rao,asha@reva.edu.in\n')}`;
 
 function useRosterImport(cohort: CohortSummary, route: RosterRoute, onImported: () => void) {
@@ -47,17 +45,7 @@ function useRosterImport(cohort: CohortSummary, route: RosterRoute, onImported: 
   const save = useMutation({
     mutationFn: (file: ChosenFile) => importRoster(cohort.id, file.text, route),
     onSuccess: async (report, file) => {
-      await Promise.all(
-        [
-          cohortQuery(cohort.id).queryKey,
-          cohortsQuery.queryKey,
-          taughtCohortQuery(cohort.id).queryKey,
-          taughtCohortsQuery.queryKey,
-          usersQuery.queryKey,
-        ].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
-        ),
-      );
+      await refreshRoster(queryClient, cohort.id);
       show(
         `Imported ${file.name} into ${cohort.name}: ${students(report.added, 'new')}, ${String(report.updated)} updated.`,
         'ok',
@@ -103,20 +91,28 @@ export function RosterImport({ cohort, route }: { cohort: CohortSummary; route: 
   }
 
   return (
-    <Panel title="Import class list">
+    <Panel
+      title="Import class list"
+      actions={
+        <a href={template} download="class-list-template.csv" className="text-sm font-medium text-action">
+          Download CSV template
+        </a>
+      }
+    >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-60 flex-1">
+        <div className="grid items-start gap-x-4 gap-y-4 md:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="min-w-0">
             <Field
               label="Class list (CSV)"
-              hint="Use a CSV with these column names in the first row: roll_number, name, email. Example: 21CS001, Asha Rao, asha@reva.edu.in."
+              hint="The first row must be: roll_number, name, email."
               error={readFailure ?? preview.error?.message}
             >
               {(control) => (
-                <TextInput
+                <input
                   key={inputKey}
                   {...control}
                   type="file"
+                  className={fileInput}
                   accept=".csv,text/csv"
                   onChange={(event) => {
                     void choose(event);
@@ -125,20 +121,19 @@ export function RosterImport({ cohort, route }: { cohort: CohortSummary; route: 
               )}
             </Field>
           </div>
-          <a href={template} download="class-list-template.csv" className="text-sm font-medium text-action">
-            Download CSV template
-          </a>
-          <Button
-            variant="primary"
-            disabled={!ready || file === null || save.isPending || preview.isPending}
-            onClick={() => {
-              if (file !== null) {
-                save.mutate(file);
-              }
-            }}
-          >
-            {save.isPending ? 'Importing' : preview.isPending ? 'Checking the file' : 'Import class list'}
-          </Button>
+          <div className="md:pt-7.5">
+            <Button
+              variant="primary"
+              disabled={!ready || file === null || save.isPending || preview.isPending}
+              onClick={() => {
+                if (file !== null) {
+                  save.mutate(file);
+                }
+              }}
+            >
+              {save.isPending ? 'Importing' : preview.isPending ? 'Checking the file' : 'Import class list'}
+            </Button>
+          </div>
         </div>
         {report === undefined ? null : <RosterReportView report={report} />}
         {save.error === null ? null : (

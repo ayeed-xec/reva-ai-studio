@@ -558,3 +558,41 @@ async fn starting_a_session_again_replaces_a_failed_pod() -> TestResult {
     assert_eq!(studio.compute.deletions().len(), 1);
     Ok(())
 }
+
+#[tokio::test]
+async fn one_booking_that_cannot_be_released_does_not_stop_the_others() -> TestResult {
+    let studio = Studio::with_student_slices(&["S3", "S4"]).await?;
+    let desk = studio.desk();
+    let mut bookings = Vec::new();
+    for name in ["Karthik Nair", "Meera Iyer"] {
+        let holder = studio.person(name, Pool::Student).await?;
+        let booking = service::book(
+            &desk,
+            studio.pool(),
+            holder,
+            Pool::Student,
+            at(10, 0),
+            studio.now(),
+        )
+        .await?;
+        bookings.push(booking.id);
+    }
+    let (broken, other) = (bookings[0], bookings[1]);
+    sqlx::raw_sql(&format!(
+        "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS
+             $$ BEGIN RAISE EXCEPTION 'this row is broken'; END $$;
+         CREATE TRIGGER refuse BEFORE UPDATE ON booking_bookings FOR EACH ROW
+             WHEN (OLD.id = '{}') EXECUTE FUNCTION refuse();",
+        broken.as_uuid()
+    ))
+    .execute(studio.pool())
+    .await?;
+
+    studio.move_to(at(10, 15));
+    let run = clock::apply_time_rules(&desk, studio.pool(), studio.now()).await?;
+
+    assert_eq!(run.released, 1);
+    assert_eq!(studio.state_of(broken).await?, "confirmed");
+    assert_eq!(studio.state_of(other).await?, "released");
+    Ok(())
+}

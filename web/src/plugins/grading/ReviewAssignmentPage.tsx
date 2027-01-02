@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { useRights } from '../../shell/useRights';
 import { Button, ButtonLink } from '../../ui/Button';
-import { Kpi, KpiRow } from '../../ui/Kpi';
+import { formatDate } from '../../ui/formatDate';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
+import { Pill } from '../../ui/Pill';
+import { Ring } from '../../ui/Ring';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
@@ -17,10 +19,13 @@ import {
   useReleaseGrades,
   type GradingAssignment,
   type GradingReview,
+  type ReviewRow,
 } from './api';
 import { Dialog } from '../../ui/Dialog';
 import { ExtensionDialog } from './ExtensionDialog';
-import { LateBadge, StatePill, pointsText, submittedText, when } from './display';
+import { submittedText, when } from './display';
+import { StudentList } from './StudentList';
+import { matchesShow, type Show } from './studentFilter';
 import { SubmissionReview } from './SubmissionReview';
 
 function ReleaseDialog({
@@ -38,7 +43,7 @@ function ReleaseDialog({
   return (
     <Dialog title={`Release grades for ${assignment.title}?`} onClose={onClose}>
       <p className="text-sm text-text">
-        {`The ${String(assignment.students)} students in ${who} who submitted will see their score and feedback now. This cannot be undone.`}
+        {`The ${assignment.students === 1 ? '1 student' : `${String(assignment.students)} students`} in ${who} who submitted will see their score and feedback now. This cannot be undone. You can still change a score afterwards, and the student sees the change at once.`}
       </p>
       {assignment.waiting === 0 ? null : (
         <p className="text-sm font-medium text-warn">{`${String(assignment.waiting)} still waiting to be graded.`}</p>
@@ -68,7 +73,7 @@ function ReleaseDialog({
 function ReleaseButton({ assignment, className }: { assignment: GradingAssignment; className: string | undefined }) {
   const [asking, setAsking] = useState(false);
   if (assignment.released_at !== null) {
-    return <Button disabled>Released {when(assignment.released_at)}</Button>;
+    return <Pill tone="ok">{`Released ${formatDate(assignment.released_at)}`}</Pill>;
   }
   return (
     <>
@@ -111,7 +116,7 @@ function NotSubmitted({ review, onExtend }: { review: GradingReview; onExtend: (
             header: 'Action',
             cell: ({ student_id: id, display_name: name }: GradingReview['not_submitted'][number]) =>
               id === null ? (
-                <span className="text-xs text-muted">Not signed in yet</span>
+                <span className="text-muted">Not signed in yet</span>
               ) : (
                 <Button
                   onClick={() => {
@@ -124,19 +129,26 @@ function NotSubmitted({ review, onExtend }: { review: GradingReview; onExtend: (
           },
         ];
   return (
-    <details className="rounded-box border border-line bg-bg">
-      <summary className="cursor-pointer px-3.5 py-3 text-base font-semibold text-ink">
+    <details open={review.submissions.length === 0} className="flex flex-col">
+      <summary className="w-fit cursor-pointer rounded-box py-2 text-md font-medium tracking-tight text-ink">
         {`Not submitted yet (${String(review.not_submitted.length)})`}
       </summary>
-      <div className="border-t border-line p-2">
+      <div className="pt-3">
         <Table
           caption="Students who have not submitted"
           rows={review.not_submitted}
           rowKey={(student) => student.email}
           columns={[
+            {
+              header: 'Student',
+              cell: (student) => (
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-medium text-ink">{student.display_name}</span>
+                  <span className="break-all text-muted">{student.email}</span>
+                </span>
+              ),
+            },
             { header: 'Roll number', cell: (student) => student.roll_number },
-            { header: 'Name', cell: (student) => student.display_name },
-            { header: 'Email', cell: (student) => student.email },
             ...extend,
           ]}
         />
@@ -158,136 +170,169 @@ function Extensions({ review }: { review: GradingReview }) {
         columns={[
           { header: 'Student', cell: (extension) => extension.student_name },
           { header: 'Can submit until', cell: (extension) => when(extension.due_at) },
-          { header: 'Reason', cell: (extension) => extension.reason },
-          { header: 'Given by', cell: (extension) => extension.granted_by_name },
+          {
+            header: 'Reason',
+            cell: (extension) => (
+              <span className="flex flex-col gap-0.5">
+                <span>{extension.reason}</span>
+                <span className="text-muted">Given by {extension.granted_by_name}</span>
+              </span>
+            ),
+          },
         ]}
       />
     </Panel>
   );
 }
 
+function Progress({ assignment }: { assignment: GradingAssignment }) {
+  const { students, enrolled, waiting, released_at: releasedAt, can_release: canRelease } = assignment;
+  return (
+    <section aria-label="Progress" className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-lg bg-side px-6 py-5">
+      <div className="flex items-center gap-3">
+        <Ring part={enrolled === 0 ? 0 : students / enrolled} size={32} />
+        <p className="text-base text-muted">
+          <span className="font-medium text-ink">{submittedText(students, enrolled)}</span> submitted
+        </p>
+      </div>
+      {waiting === 0 ? null : (
+        <p className="text-base text-muted">
+          <span className="font-medium text-ink">{waiting}</span> waiting to be graded
+        </p>
+      )}
+      {releasedAt === null ? (
+        <div className="flex flex-col text-sm text-muted md:ml-auto md:text-right">
+          <span>Scores are hidden from students until grades are released.</span>
+          {canRelease ? null : <span>A teacher of this batch releases the grades.</span>}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function Review({ review }: { review: GradingReview }) {
   const { assignment, submissions } = review;
-  const [selected, setSelected] = useState<string | undefined>(undefined);
+  const [chosen, setChosen] = useState<string | undefined>(undefined);
+  const [show, setShow] = useState<Show>('all');
+  const [search, setSearch] = useState('');
   const [extendee, setExtendee] = useState<Extendee | undefined>(undefined);
   const panel = useRef<HTMLDivElement>(null);
   const rights = useRights();
   const classes = useQuery({ ...classNamesQuery(rights.everywhere('people.manage_cohorts')), enabled: rights.loaded });
   const { can_release: canRelease, can_extend: canExtend } = assignment;
-  const canSeeVersions = useRights().onBatch('notebooks.view_student_versions', assignment.batch_id);
+  const canSeeVersions = rights.onBatch('notebooks.view_student_versions', assignment.batch_id);
   const className = classes.data?.get(assignment.batch_id);
-  const position = submissions.findIndex((row) => row.id === selected);
-  const next = submissions.at(position + 1);
+  const wanted = search.trim().toLowerCase();
+  const shown = submissions.filter(
+    (row) => matchesShow(row, show) && row.student_name.toLowerCase().includes(wanted),
+  );
+  const current = shown.find((row) => row.student_id === chosen) ?? shown[0];
+  const place = current === undefined ? -1 : shown.indexOf(current);
+  const previous = shown[place - 1];
+  const next = current === undefined ? undefined : shown[place + 1];
+  const facts = `due ${when(assignment.due_at)}, worth ${String(assignment.points_possible)} points`;
 
-  useEffect(() => {
-    if (selected !== undefined) {
+  function select(id: string) {
+    setChosen(submissions.find((row) => row.id === id)?.student_id);
+    panel.current?.focus();
+  }
+
+  function step(to: ReviewRow, last: boolean) {
+    setChosen(to.student_id);
+    if (last) {
       panel.current?.focus();
     }
-  }, [selected]);
+  }
 
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHead
-        title={className === undefined ? assignment.title : `${assignment.title}, ${className}`}
-        subtitle="Each student's latest submission. Scores stay hidden from students until grades are released."
+        title={assignment.title}
+        subtitle={className === undefined ? `D${facts.slice(1)}` : `${className}, ${facts}`}
         actions={
           <>
             <ButtonLink to={gradesCsvUrl(assignment.assignment_id)} reloadDocument download>
               Export marks CSV
             </ButtonLink>
-            {canRelease ? <ReleaseButton assignment={assignment} className={className} /> : null}
+            {canRelease || assignment.released_at !== null ? (
+              <ReleaseButton assignment={assignment} className={className} />
+            ) : null}
           </>
         }
       />
-      <ol className="flex list-decimal flex-col gap-0.5 pl-5 text-sm text-text">
-        <li>Open each submission and read the feedback.</li>
-        <li>Change a score if it needs it, and give a reason.</li>
-        <li>{canRelease ? 'Release grades when you are ready.' : 'A teacher of this batch releases the grades.'}</li>
-      </ol>
-      <KpiRow>
-        <Kpi
-          label="Submitted"
-          value={submittedText(assignment.students, assignment.enrolled)}
-          detail={`Due ${when(assignment.due_at)}`}
-        />
-        <Kpi label="Waiting to be graded" value={String(assignment.waiting)} />
-        <Kpi label="Worth" value={`${String(assignment.points_possible)} points`} />
-      </KpiRow>
+      <Progress assignment={assignment} />
       {submissions.length === 0 ? (
-        <EmptyState
-          title="No submissions yet"
-          detail="Students' notebooks appear here as soon as they submit. Check the list of students who have not submitted below."
-        />
+        <EmptyState title="No submissions yet" detail="Students' notebooks appear here as soon as they submit." />
       ) : (
-        <Table
-          caption="Latest submission per student"
-          rows={submissions}
-          rowKey={(row) => row.id}
-          columns={[
-            {
-              header: 'Student',
-              cell: (row) => (
-                <span className="flex items-center gap-2">
-                  {row.student_name}
-                  <LateBadge late={row.late} />
-                </span>
-              ),
-            },
-            { header: 'Submitted', cell: (row) => when(row.submitted_at) },
-            { header: 'State', cell: (row) => <StatePill state={row.state} /> },
-            {
-              header: 'Auto score',
-              numeric: true,
-              cell: (row) => pointsText(row.points_from_checks, row.points_possible),
-            },
-            {
-              header: 'Score',
-              numeric: true,
-              cell: (row) => `${pointsText(row.points, row.points_possible)}${row.adjusted ? ' (changed)' : ''}`,
-            },
-            {
-              header: 'Action',
-              cell: (row) => (
-                <span className="flex gap-2">
-                  <Button
-                    aria-pressed={selected === row.id}
-                    onClick={() => {
-                      setSelected(row.id);
-                    }}
-                  >
-                    Review <span className="sr-only">{row.student_name}</span>
-                  </Button>
-                  {canSeeVersions ? (
-                    <ButtonLink to={`/notebooks/${assignment.lab_id}/students/${row.student_id}`}>
-                      Versions<span className="sr-only">{` of ${row.student_name}'s notebook`}</span>
-                    </ButtonLink>
-                  ) : null}
-                  {canExtend ? (
+        <div className="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+          <StudentList
+            submissions={submissions}
+            shown={shown}
+            selected={current?.id}
+            show={show}
+            search={search}
+            onShow={setShow}
+            onSearch={setSearch}
+            onSelect={select}
+          />
+          <div ref={panel} tabIndex={-1} className="flex min-w-0 scroll-mt-6 flex-col gap-3 outline-none">
+            {current === undefined || shown.length < 2 ? null : (
+              <nav aria-label="Students" className="flex flex-wrap items-center justify-between gap-3">
+                <p aria-live="polite" className="text-sm text-muted tabular-nums">
+                  <span className="sr-only">{`${current.student_name}, `}</span>
+                  {`${String(place + 1)} of ${String(shown.length)}`}
+                </p>
+                <div className="flex gap-2">
+                  {previous === undefined ? null : (
                     <Button
                       onClick={() => {
-                        setExtendee({ id: row.student_id, name: row.student_name });
+                        step(previous, place === 1);
                       }}
                     >
-                      Give extension <span className="sr-only">to {row.student_name}</span>
+                      Previous <span className="sr-only">student</span>
                     </Button>
-                  ) : null}
-                </span>
-              ),
-            },
-          ]}
-        />
+                  )}
+                  {next === undefined ? null : (
+                    <Button
+                      onClick={() => {
+                        step(next, place === shown.length - 2);
+                      }}
+                    >
+                      Next student
+                    </Button>
+                  )}
+                </div>
+              </nav>
+            )}
+            {current === undefined ? null : (
+              <SubmissionReview
+                key={current.id}
+                row={current}
+                actions={
+                  <>
+                    {canSeeVersions ? (
+                      <ButtonLink to={`/notebooks/${assignment.lab_id}/students/${current.student_id}`}>
+                        Versions<span className="sr-only">{` of ${current.student_name}'s notebook`}</span>
+                      </ButtonLink>
+                    ) : null}
+                    {canExtend ? (
+                      <Button
+                        onClick={() => {
+                          setExtendee({ id: current.student_id, name: current.student_name });
+                        }}
+                      >
+                        Give extension <span className="sr-only">to {current.student_name}</span>
+                      </Button>
+                    ) : null}
+                  </>
+                }
+              />
+            )}
+          </div>
+        </div>
       )}
       <NotSubmitted review={review} onExtend={canExtend ? setExtendee : null} />
       <Extensions review={review} />
-      <div ref={panel} tabIndex={-1} className="outline-none">
-        {selected === undefined ? null : (
-          <SubmissionReview
-            key={selected}
-            submission={selected}
-            onNext={next === undefined ? undefined : () => { setSelected(next.id); }}
-          />
-        )}
-      </div>
       {extendee === undefined ? null : (
         <ExtensionDialog
           assignment={assignment.assignment_id}
@@ -299,7 +344,7 @@ function Review({ review }: { review: GradingReview }) {
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 

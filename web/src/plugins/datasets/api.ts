@@ -145,6 +145,14 @@ export async function upload(files: readonly File[], onProgress: (progress: Prog
   const started = await answerOf(studioApi.POST('/api/datasets/uploads'));
   const total = files.length;
   try {
+    const large = files.find((file) => file.size > started.max_file_bytes);
+    if (large !== undefined) {
+      throw new Error(`${large.name} is ${size(large.size)}. One file may be up to ${size(started.max_file_bytes)}.`);
+    }
+    const needed = files.reduce((sum, file) => sum + file.size, 0);
+    if (needed > started.left_bytes) {
+      throw new Error(`These files need ${size(needed)} and you have ${size(started.left_bytes)} of storage left.`);
+    }
     for (const [index, file] of files.entries()) {
       onProgress({ sent: index, total });
       await sendFile(started.id, file);

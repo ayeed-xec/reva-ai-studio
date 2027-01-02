@@ -277,6 +277,17 @@ async fn usage_is_split_by_person_and_gpu_counting_overlaps_and_open_runs_up_to_
         ])
     );
 
+    let with_a_quiet_day = usage
+        .get("/api/monitoring/usage?from=2026-11-29&to=2026-11-30&bucket=day")
+        .await?;
+    assert_eq!(
+        with_a_quiet_day["series"],
+        serde_json::json!([
+            { "start": "2026-11-29", "gpu_hours": 0.0, "people": 0 },
+            { "start": "2026-11-30", "gpu_hours": 2.5, "people": 1 },
+        ])
+    );
+
     usage.host.clock.advance(Duration::HOUR);
     let later = usage
         .get("/api/monitoring/usage?from=2026-11-30&to=2026-12-01")

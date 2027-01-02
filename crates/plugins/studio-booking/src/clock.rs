@@ -41,8 +41,8 @@ pub async fn apply_time_rules(
 ) -> Result<ClockRun, BookingError> {
     let mut run = ClockRun::default();
     for booking in store::bookings_in_state(db, BookingState::Confirmed).await? {
-        if service::apply_if_due(desk, db, booking.id, Event::CheckInMissed, now)
-            .await?
+        if moved(desk, db, booking.id, Event::CheckInMissed, now)
+            .await
             .is_some()
         {
             run.released += 1;
@@ -59,8 +59,8 @@ pub async fn apply_time_rules(
         let Some(event) = due(desk, &booking, fine_tuning.contains(&booking.id), now).await else {
             continue;
         };
-        match service::apply_if_due(desk, db, booking.id, event, now)
-            .await?
+        match moved(desk, db, booking.id, event, now)
+            .await
             .map(|moved| moved.stage.state())
         {
             Some(BookingState::Completed) => run.completed += 1,
@@ -75,6 +75,21 @@ pub async fn apply_time_rules(
         }
     }
     Ok(run)
+}
+
+async fn moved(
+    desk: &Desk,
+    db: &PgPool,
+    id: BookingId,
+    event: Event,
+    now: OffsetDateTime,
+) -> Option<Booking> {
+    service::apply_if_due(desk, db, id, event, now)
+        .await
+        .unwrap_or_else(|error| {
+            tracing::error!(booking = %id, %error, "the time rules could not be applied to one booking; they are applied again next minute");
+            None
+        })
 }
 
 async fn due(

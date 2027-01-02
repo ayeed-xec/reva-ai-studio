@@ -50,7 +50,7 @@ export const requestLabels: Record<RequestState, string> = {
 };
 
 function busy(model: ModelSummary) {
-  return model.state === 'downloading' || model.engine?.state === 'starting';
+  return model.state === 'downloading' || model.state === 'checking' || model.engine?.state === 'starting';
 }
 
 export const modelsQuery = queryOptions({
@@ -156,9 +156,11 @@ export async function addUpload(
   name: string,
   chosen: readonly Chosen[],
   onProgress: (progress: Progress) => void,
+  onCreated: (id: string) => void,
 ): Promise<string> {
   const files = chosen.map(({ path, file }) => ({ path, bytes: file.size }));
   const { id } = await answerOf(studioApi.POST('/api/models/models', { body: { name, source: 'upload', files } }));
+  onCreated(id);
   await sendFiles(id, chosen, onProgress);
   return id;
 }

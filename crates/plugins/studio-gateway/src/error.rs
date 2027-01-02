@@ -305,8 +305,7 @@ impl GatewayError {
 }
 
 fn india_time(at: OffsetDateTime) -> String {
-    let local = at.to_offset(crate::budget::IST);
-    format!("{:02}:{:02} India time", local.hour(), local.minute())
+    studio_plugin::studio_date_time(at)
 }
 
 fn retry_seconds(wait: Duration) -> u64 {

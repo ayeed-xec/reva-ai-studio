@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, serveApi } from '../../mocks/handlers';
 import { r0AdminNav, r0StudentNav } from '../../mocks/navigation';
@@ -8,7 +8,7 @@ import { server } from '../../mocks/server';
 import { renderStudio } from '../../test/renderStudio';
 import { plugins } from '..';
 import type { components } from '../../api/schema';
-import type { ClusterAction, ClusterActionRecord, ClusterPlan, ClusterRun } from './api';
+import type { ClusterAction, ClusterActionRecord, ClusterPlan, ClusterProgram, ClusterRun, ClusterServer } from './api';
 
 type ClusterApplyRequest = components['schemas']['ClusterApplyRequest'];
 type ClusterProgramDetail = components['schemas']['ClusterProgramDetail'];
@@ -78,7 +78,28 @@ function previewOf(plan: ClusterPlan) {
   });
 }
 
+function healthOf(servers: ClusterServer[], programs: ClusterProgram[]) {
+  return [
+    serveApi('/api/clusterops/nodes', { servers }),
+    serveApi('/api/clusterops/troubleshoot/programs', { programs, services: [] }),
+    serveApi('/api/clusterops/monitoring/alerts', { alerts: [] }),
+  ];
+}
+
 describe('cluster console', () => {
+  beforeEach(() => {
+    server.use(
+      ...healthOf([], []),
+      serveApi('/api/clusterops/readiness', {
+        dry_run_only: false,
+        ready_to_leave_practice: true,
+        helper_image: 'reva-helper:1.4',
+        data_dir: '/mnt/reva-data',
+        findings: [],
+      }),
+    );
+  });
+
   it('shows_the_ready_areas_and_what_is_still_done_in_rancher', async () => {
     server.use(
       serveApi('/api/clusterops/areas', {
@@ -130,6 +151,56 @@ describe('cluster console', () => {
     expect(within(checks).getByText('Blocks')).toBeInTheDocument();
     expect(within(checks).getByText(/is not the studio helper image/)).toBeInTheDocument();
     expect(screen.getByText(/Fix what blocks below before practice mode is turned off/)).toBeInTheDocument();
+  });
+
+  it('says_at_a_glance_what_is_wrong_and_offers_the_first_thing_to_open', async () => {
+    server.use(
+      ...healthOf([{ ...worker, ready: false }], [
+        {
+          namespace: 'reva-inference',
+          name: 'student-llm',
+          server: 'worker-2',
+          restarts: 14,
+          health: 'crashing',
+          problem: 'It ran out of GPU memory.',
+        },
+      ]),
+    );
+    renderStudio({ plugins, nav, path: '/clusterops' });
+
+    const health = await screen.findByRole('list', { name: 'Cluster health' });
+    expect(await within(health).findByText('1 in trouble')).toBeInTheDocument();
+    expect(within(health).getByText('student-llm.')).toBeInTheDocument();
+    expect(await within(health).findByText(/Not answering: worker-2/)).toBeInTheDocument();
+    expect(await within(health).findByText('None firing')).toBeInTheDocument();
+    expect(within(health).getByRole('link', { name: 'See programs' })).toHaveAttribute('href', '/clusterops/problems');
+  });
+
+  it('never_calls_an_unread_part_of_the_cluster_healthy', async () => {
+    server.use(failApi('/api/clusterops/monitoring/alerts', 502, 'Prometheus is silent.'), ...healthOf([worker], []));
+    renderStudio({ plugins, nav, path: '/clusterops' });
+
+    const health = await screen.findByRole('list', { name: 'Cluster health' });
+    expect(await within(health).findByText('All answering')).toBeInTheDocument();
+    expect(await within(health).findByText('Not known')).toBeInTheDocument();
+    expect(within(health).queryByText('None firing')).not.toBeInTheDocument();
+  });
+
+  it('puts_programs_in_trouble_first_and_folds_the_healthy_ones', async () => {
+    const program = { namespace: 'students', server: 'worker-2', restarts: 0, problem: null };
+    server.use(
+      ...healthOf([worker], [
+        { ...program, name: 'studio-hub', health: 'running' },
+        { ...program, name: 'notebook-diya', health: 'waiting', problem: 'No free GPU share of this size.' },
+      ]),
+    );
+    const { user } = renderStudio({ plugins, nav, path: '/clusterops/problems' });
+
+    const stuck = await screen.findByRole('list', { name: 'Programs in trouble' });
+    expect(within(stuck).getByText('No free GPU share of this size.')).toBeInTheDocument();
+    expect(screen.queryByText('studio-hub')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show healthy programs (1)' }));
+    expect(screen.getByRole('link', { name: 'Open studio-hub' })).toBeInTheDocument();
   });
 
   it('shows_the_practice_bar_on_every_console_page_not_only_the_overview', async () => {
@@ -209,9 +280,14 @@ describe('cluster console', () => {
     server.use(serveApi('/api/clusterops/nodes', { servers: [worker] }));
     renderStudio({ plugins, nav, path: '/clusterops/servers' });
 
-    const table = await screen.findByRole('table', { name: 'Servers' });
-    expect(within(table).getByText('worker-2')).toBeInTheDocument();
-    expect(within(table).getByText(/GPU share \(48 GB\)/)).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'Servers' });
+    expect(within(list).getByRole('link', { name: 'Open worker-2' })).toHaveAttribute(
+      'href',
+      '/clusterops/servers/worker-2',
+    );
+    expect(within(list).getByText('Taking new work')).toBeInTheDocument();
+    expect(within(list).getByText('worker-2')).toBeInTheDocument();
+    expect(within(list).getByText(/GPU share \(48 GB\)/)).toBeInTheDocument();
   });
 
   it('moves_work_off_a_server_after_the_name_is_typed', async () => {

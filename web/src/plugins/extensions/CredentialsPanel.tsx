@@ -34,13 +34,17 @@ export function CredentialsPanel({ name, credentials, onDone }: CredentialsPanel
         <p className="text-sm font-medium text-ink">
           These are shown once. Copy them now and give them to whoever runs the add-on.
         </p>
-        <dl className="flex flex-col gap-3">
+        <dl className="divide-y divide-line">
           {items.map((item) => (
-            <div key={item.label} className="flex flex-col gap-1">
-              <dt className="text-xs font-semibold text-ink">{item.label}</dt>
-              <dd className="flex flex-wrap items-center gap-2">
-                <code className="break-all rounded-box bg-side px-2 py-1 font-mono text-sm text-text">{item.value}</code>
+            <div
+              key={item.label}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3 sm:grid-cols-[9rem_minmax(0,1fr)_auto]"
+            >
+              <dt className="col-span-2 text-sm text-muted sm:col-span-1">{item.label}</dt>
+              <dd className="contents">
+                <code className="font-mono text-sm break-all text-ink">{item.value}</code>
                 <Button
+                  size="sm"
                   aria-label={`Copy the ${item.label.toLowerCase()}`}
                   onClick={() => {
                     copy(item.label, item.value);
@@ -52,7 +56,7 @@ export function CredentialsPanel({ name, credentials, onDone }: CredentialsPanel
             </div>
           ))}
         </dl>
-        <div>
+        <div className="flex justify-end">
           <Button variant="primary" onClick={onDone}>
             I have copied them
           </Button>

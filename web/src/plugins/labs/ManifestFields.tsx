@@ -44,7 +44,7 @@ export function ManifestFields({ value, onChange }: ManifestFieldsProps) {
   }
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
       <Field label="What does this lab need?" hint="Students never pick a GPU. The studio reserves what the lab needs.">
         {(control) => (
           <Select
@@ -79,8 +79,8 @@ export function ManifestFields({ value, onChange }: ManifestFieldsProps) {
         )}
       </Field>
       <details className="sm:col-span-2">
-        <summary className="cursor-pointer text-sm font-medium text-ink">Advanced (defaults are fine)</summary>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <summary className="cursor-pointer text-sm font-medium text-ink">Advanced: memory and answer length</summary>
+        <div className="mt-4 grid gap-x-6 gap-y-5 sm:grid-cols-2">
       {value.memory_mb === null ? null : (
         <Field label="Notebook memory (MB)" hint="Leave as is unless a lab runs out of memory. 256 to 16,384 MB; 1,024 suits most labs.">
           {(control) => (

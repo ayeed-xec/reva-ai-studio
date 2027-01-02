@@ -107,7 +107,9 @@ pub(crate) async fn stop(
     Path(lab): Path<Uuid>,
     body: Bytes,
 ) -> Result<StatusCode, Problem> {
-    let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let notebook = shared
+        .notebook_of(caller.user().as_uuid(), lab, state.clock.now())
+        .await?;
     let sent = serde_json::from_slice::<Leaving>(&body)
         .ok()
         .and_then(|leaving| leaving.notebook);
@@ -138,7 +140,7 @@ async fn open(
     visit: Visit,
 ) -> Result<NotebookPage, NotebookError> {
     let now = state.clock.now();
-    let notebook = shared.notebook(lab, now).await?;
+    let notebook = shared.notebook_for(caller, lab, now).await?;
     let offer = offer(shared, state, caller, lab, &notebook).await?;
     let sections = bind_sections(shared, state, caller, lab).await?;
     let picked = pick(shared, state, caller, lab, &offer, visit).await?;

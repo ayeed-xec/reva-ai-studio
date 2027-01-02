@@ -23,7 +23,7 @@ export function useAllocation() {
       show(
         booking.state === 'completed'
           ? `Stopped the session on ${slice}. ${duration(booking.minutes_held ?? 0)} of GPU time was charged.`
-          : `Cancelled the booking on ${slice}. The slot is offered to standby.`,
+          : `Cancelled the booking on ${slice}. The time is offered to the waiting list.`,
         'ok',
       );
     },

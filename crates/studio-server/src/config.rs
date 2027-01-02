@@ -138,8 +138,13 @@ pub enum ComputeConfig {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "adapter", rename_all = "snake_case", deny_unknown_fields)]
 pub enum GradingConfig {
-    Docker { image: String },
-    Service { address: String },
+    Docker {
+        image: String,
+    },
+    Service {
+        address: String,
+        at_once: Option<NonZeroU32>,
+    },
     Fake,
 }
 

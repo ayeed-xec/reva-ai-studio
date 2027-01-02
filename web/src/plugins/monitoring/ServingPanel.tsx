@@ -4,7 +4,7 @@ import { Panel } from "../../ui/Panel";
 import { Table, type Column } from "../../ui/Table";
 import { overviewQuery, servingBoardQuery, type ServingBoard, type ServingCard } from "./api";
 import { reading, requests, seconds, tokensPerSecond } from "./format";
-import { ProblemNotice } from "./ProblemNotice";
+import { Padded, ProblemNotice } from "./ProblemNotice";
 
 const tiers: Record<ServingCard["tier"], string> = {
   student: "Student",
@@ -52,10 +52,12 @@ export const servingNotCollected =
 function Serving({ board, collected }: { board: ServingBoard; collected: boolean }) {
   return (
     <div className="flex flex-col gap-3">
-      <ProblemNotice problem={board.problem ?? (collected ? null : servingNotCollected)} />
+      <Padded>
+        <ProblemNotice problem={board.problem ?? (collected ? null : servingNotCollected)} />
+      </Padded>
       {board.models.length === 0 ? (
         board.problem === null ? (
-          <p className="text-sm text-muted">The model routers list no chat models.</p>
+          <p className="px-6 pb-4 text-sm text-muted">The model routers list no chat models.</p>
         ) : null
       ) : (
         <Table
@@ -86,7 +88,7 @@ export function ServingPanel() {
   const overview = useQuery(overviewQuery);
   const collected = overview.data?.serving_collected ?? true;
   return (
-    <Panel title="Model serving latency and queue">
+    <Panel title="Model serving latency and queue" flush>
       <QueryStatus
         query={board}
         loading="Reading the serving metrics"

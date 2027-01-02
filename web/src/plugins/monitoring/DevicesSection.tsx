@@ -37,7 +37,7 @@ export function shareLabel(device: Pick<GpuDeviceCard, "mig_instance" | "profile
   }
   const size = device.profile === null ? undefined : /(\d+)gb/i.exec(device.profile)?.[1];
   const kind = size === undefined ? "GPU share" : `GPU share (${size} GB)`;
-  return device.share === null ? kind : `${device.share} · ${kind}`;
+  return device.share === null ? kind : `${device.share}, ${kind}`;
 }
 
 function Memory({ device }: { device: GpuDeviceCard }) {
@@ -50,8 +50,7 @@ function Memory({ device }: { device: GpuDeviceCard }) {
       )}
       {looksPreallocated(device) ? (
         <span className="text-xs text-muted">
-          The model server reserves most of this memory when it starts, so a full bar does not
-          mean heavy use.
+          The model server reserves most of this memory when it starts. A full bar does not mean heavy use.
         </span>
       ) : null}
     </div>
@@ -65,9 +64,9 @@ function Health({ celsiusNow }: { celsiusNow: number | null }) {
     return noData;
   }
   return celsiusNow >= hotFrom ? (
-    <Pill tone="warn">{`Too hot · ${celsius(celsiusNow)}`}</Pill>
+    <Pill tone="warn">{`Too hot, ${celsius(celsiusNow)}`}</Pill>
   ) : (
-    <Pill tone="ok">{`OK · ${celsius(celsiusNow)}`}</Pill>
+    <Pill tone="ok">{`OK, ${celsius(celsiusNow)}`}</Pill>
   );
 }
 
@@ -76,10 +75,10 @@ const columns: readonly Column<GpuDeviceCard>[] = [
     header: "GPU",
     cell: (device) => (
       <div className="flex flex-col gap-0.5">
-        <span className="font-mono font-semibold text-ink">{deviceTitle(device)}</span>
+        <span className="font-medium text-ink">{deviceTitle(device)}</span>
         <span className="text-xs text-muted">
           {shareLabel(device)}
-          {device.product === null ? "" : ` · ${device.product}`}
+          {device.product === null ? "" : `, ${device.product}`}
         </span>
       </div>
     ),
@@ -108,7 +107,7 @@ function Devices({ overview }: { overview: MonitoringOverview }) {
         title="No GPUs were found"
         detail={
           overview.problem === null
-            ? "Prometheus has no GPU readings yet. Check that the NVIDIA DCGM exporter runs on the GPU nodes, or ask IT to list the GPUs in the server configuration file (ask IT to change it)."
+            ? "The metrics service has no GPU readings yet. Ask IT to check that the NVIDIA DCGM exporter runs on the GPU nodes, or to list the GPUs in the server configuration file."
             : "The GPU readings could not be read; the note at the top of the page says why."
         }
       />
@@ -129,8 +128,11 @@ export function DevicesSection() {
   if (data === undefined) {
     return null;
   }
+  if (data.devices.length === 0) {
+    return <Devices overview={data} />;
+  }
   return (
-    <Panel title="GPUs and GPU shares">
+    <Panel title="GPUs and GPU shares" flush>
       <Devices overview={data} />
     </Panel>
   );

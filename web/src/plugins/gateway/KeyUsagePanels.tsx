@@ -4,6 +4,7 @@ import { QueryStatus } from '../../shell/QueryStatus';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { keyUsageQuery, type AccessKeyUsage } from './keysApi';
+import { QuietLine } from './UsageViews';
 import { tokens } from './usageApi';
 
 interface KeyUsagePanelsProps {
@@ -17,7 +18,7 @@ function requests(usage: AccessKeyUsage) {
 }
 
 function nothing() {
-  return <p className="p-4 text-sm text-muted">No access key was used in this range.</p>;
+  return <QuietLine>No access key was used in this range.</QuietLine>;
 }
 
 export function KeyUsagePanels({ from, to }: KeyUsagePanelsProps) {
@@ -25,10 +26,9 @@ export function KeyUsagePanels({ from, to }: KeyUsagePanelsProps) {
   return (
     <QueryStatus query={usage} loading="Loading access key usage" failure="Access key usage could not be loaded">
       {(report) => (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-4 xl:grid-cols-2">
           <Panel
             title="By access key"
-            description="Requests made from people's own code and tools."
             actions={
               <Link to="/admin/access-keys" className="text-sm text-action">
                 Everyone&apos;s access keys
@@ -52,7 +52,7 @@ export function KeyUsagePanels({ from, to }: KeyUsagePanelsProps) {
               />
             )}
           </Panel>
-          <Panel title="By person through access keys" description="All of a person's keys together." flush>
+          <Panel title="By person, all keys together" flush>
             {report.by_person.length === 0 ? (
               nothing()
             ) : (
@@ -64,7 +64,7 @@ export function KeyUsagePanels({ from, to }: KeyUsagePanelsProps) {
                   {
                     header: 'Person',
                     cell: (line) => (
-                      <Link to={`/admin/usage/people/${line.user_id}`} className="text-action">
+                      <Link to={`/admin/usage/people/${line.user_id}`} className="font-medium text-ink hover:text-action">
                         {line.name ?? 'Someone no longer in the studio'}
                       </Link>
                     ),
@@ -78,7 +78,7 @@ export function KeyUsagePanels({ from, to }: KeyUsagePanelsProps) {
             )}
           </Panel>
           {report.truncated ? (
-            <p className="text-sm text-muted lg:col-span-2">Only the keys that used the most tokens are listed.</p>
+            <p className="text-sm text-muted xl:col-span-2">Only the keys that used the most tokens are listed.</p>
           ) : null}
         </div>
       )}

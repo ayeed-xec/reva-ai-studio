@@ -1324,6 +1324,75 @@
         }
       }
     },
+    "/api/people/cohorts/{cohort}/students/{roll_number}": {
+      "delete": {
+        "operationId": "removeStudent",
+        "parameters": [
+          {
+            "name": "cohort",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roll_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The student is off the class list. Their submissions, grades and notebooks are kept, and importing them again restores access."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person lacks the permission this route requires.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No batch has this id, or no student on its class list has this roll number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The people records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/people/cohorts/{cohort}/faculty/{faculty}": {
       "put": {
         "operationId": "assignFaculty",
@@ -1732,6 +1801,75 @@
           },
           "422": {
             "description": "The file cannot be read, or some rows have errors; nothing was imported.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The people records could not be read or saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/teaching/cohorts/{cohort}/students/{roll_number}": {
+      "delete": {
+        "operationId": "removeTaughtStudent",
+        "parameters": [
+          {
+            "name": "cohort",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "roll_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The student is off the class list. Their submissions, grades and notebooks are kept, and importing them again restores access."
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person does not teach this batch, or may only read its class list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No batch has this id, or no student on its class list has this roll number.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7405,7 +7543,7 @@
         ],
         "responses": {
           "200": {
-            "description": "One row per student: student, student_id, submission_id, submitted_at, state, points_from_checks, points, points_possible, adjusted.",
+            "description": "One row per student of the batch, whether or not they submitted, then anyone who submitted and has since left: roll_number, student, email, status (not submitted, submitted, late, graded), points, points_possible, released, submitted_at, late, points_from_checks, adjusted, state, enrolled, student_id, submission_id.",
             "content": {
               "text/csv": {
                 "schema": {
@@ -7416,6 +7554,64 @@
           },
           "404": {
             "description": "The assignment has no grading set up.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/grading/batches/{batch}/grades.csv": {
+      "get": {
+        "operationId": "exportBatchGrades",
+        "parameters": [
+          {
+            "name": "batch",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One row per student: roll_number, student, email, enrolled, one column per published lab, total, total_possible, percentage.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No signed-in session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The signed-in person may not read this batch's grades.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The class lists could not be read.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12079,8 +12275,18 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "The notebook is the same as the newest version, so nothing was stored again; that version is returned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotebookVersion"
+                }
+              }
+            }
+          },
           "201": {
-            "description": "The notebook is kept as a manual version. Past 20 versions the oldest automatic one is removed, then the oldest manual one.",
+            "description": "The notebook is kept as a version. Past 20 versions the oldest automatic one is removed first, then older submitted ones, then the student's own; the latest submitted version is never removed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -29856,7 +30062,8 @@
           },
           "due_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "The student's own due time: the extension a teacher gave them, or else the lab's due time."
           },
           "class_slot": {
             "oneOf": [
@@ -37506,7 +37713,7 @@
             ]
           },
           "automatic": {
-            "description": "Whether the studio saved it on its own.",
+            "description": "Whether the studio or the page saved it on its own. A manual version can be automatic: a save made while the student worked.",
             "type": "boolean"
           },
           "note": {
@@ -37778,6 +37985,11 @@
               "string",
               "null"
             ]
+          },
+          "automatic": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether the page saved on its own rather than the student asking. Automatic saves are the first to be dropped past the limit."
           }
         }
       },

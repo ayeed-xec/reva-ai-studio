@@ -56,6 +56,45 @@ impl Event for LabPublished {
     const NAME: &'static str = "labs.published";
 }
 
+/// The background job that sets up a publication's grading, queued in the transaction that
+/// publishes or corrects the lab, so a lost [`LabPublished`] event never leaves a published
+/// lab without grading.
+pub const SET_UP_GRADING_JOB: &str = "grading.set_up_lab";
+
+/// The payload of [`SET_UP_GRADING_JOB`].
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SetUpGrading {
+    /// The publication.
+    pub assignment: Uuid,
+    /// The lab.
+    pub lab: Uuid,
+    /// The batch it was published to.
+    pub batch: Uuid,
+    /// The lab's title, as students see it.
+    pub title: String,
+    /// The blob key of the version's `checks.py`.
+    pub checks_key: String,
+    /// When work is due.
+    #[serde(with = "time::serde::rfc3339")]
+    pub due_at: OffsetDateTime,
+    /// Whether the checks replace the ones already in use, after a correction.
+    pub replaces_checks: bool,
+}
+
+impl From<LabPublished> for SetUpGrading {
+    fn from(published: LabPublished) -> Self {
+        Self {
+            assignment: published.assignment,
+            lab: published.lab,
+            batch: published.batch,
+            title: published.title,
+            checks_key: published.checks_key,
+            due_at: published.due_at,
+            replaces_checks: false,
+        }
+    }
+}
+
 /// Grades of one publication were released to its batch's students.
 ///
 /// Published by the grading plugin; notifications tell each student.

@@ -122,7 +122,7 @@ describe('cluster console sessions and storage', () => {
     const capacity = await screen.findByRole('region', { name: 'aiDAPTIV capacity' });
     expect(await within(capacity).findByText('3 free')).toBeInTheDocument();
     expect(within(capacity).getByRole('meter', { name: 'aiDAPTIV sessions in use' })).toHaveAttribute('value', '1');
-    expect(within(capacity).getByText('1 used by other work')).toBeInTheDocument();
+    expect(within(capacity).getByText('Other work').nextElementSibling).toHaveTextContent('1');
     const holders = within(capacity).getByRole('table', { name: 'Who holds each offload drive' });
     expect(within(holders).getByText('ravi')).toBeInTheDocument();
     expect(within(holders).getAllByText('Free')).toHaveLength(3);
@@ -148,11 +148,11 @@ describe('cluster console sessions and storage', () => {
     );
     const { user } = renderStudio({ plugins, nav, path: '/clusterops/sessions' });
 
-    const table = await screen.findByRole('table', { name: 'Fine-tuning sessions' });
-    expect(within(table).getByText('1 (GPU share (48 GB))')).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'Fine-tuning sessions' });
+    expect(within(list).getByText('GPU share (48 GB): 1')).toBeInTheDocument();
     expect(await screen.findByText('Use your own password.')).toBeInTheDocument();
 
-    await user.click(within(table).getByRole('button', { name: 'Restart' }));
+    await user.click(within(list).getByRole('button', { name: 'Restart' }));
     expect(await screen.findByRole('form', { name: 'Restart the session of diya' })).toBeInTheDocument();
     expect(sent).toEqual({ kind: 'restart_session', user: 'diya' });
   });
@@ -191,12 +191,15 @@ describe('cluster console sessions and storage', () => {
     );
     const { user } = renderStudio({ plugins, nav, path: '/clusterops/storage' });
 
-    const table = await screen.findByRole('table', { name: 'Storage volumes' });
-    expect(within(table).getByText('Every researcher needs the shared model files.')).toBeInTheDocument();
-    expect(within(table).getAllByRole('button', { name: 'Delete' })).toHaveLength(1);
-    expect(screen.getByText('worker-3: 800 GB free of 1000 GB')).toBeInTheDocument();
+    const list = await screen.findByRole('list', { name: 'Storage volumes' });
+    expect(within(list).getByText('Every researcher needs the shared model files.')).toBeInTheDocument();
+    expect(within(list).getAllByRole('button', { name: 'Delete' })).toHaveLength(1);
+    expect(within(list).getByText('Cannot be deleted.')).toBeInTheDocument();
+    const space = within(screen.getByRole('list', { name: 'Free space' })).getByRole('listitem');
+    expect(space).toHaveTextContent('worker-3');
+    expect(space).toHaveTextContent('800 GB free of 1000 GB');
 
-    await user.click(within(table).getByRole('button', { name: 'Make bigger' }));
+    await user.click(within(list).getByRole('button', { name: 'Make bigger' }));
     await user.type(screen.getByLabelText('New size in GB'), '80');
     await user.click(screen.getByRole('button', { name: 'Review' }));
 

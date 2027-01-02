@@ -28,7 +28,7 @@ export function ModelCheckSummary({ check, gpuGib }: { check: ClusterModelCheck;
     `needs about ${gigabytes(check.needs_gpu_bytes)} of GPU memory (each GPU has ${String(gpuGib)} GB)`,
   ].filter((fact) => fact !== null);
   return (
-    <section aria-label="Model check" className="flex flex-col gap-2 text-sm text-text">
+    <section aria-label="Model check" className="flex flex-col gap-3 rounded-lg bg-bg px-6 py-5 text-sm text-text shadow-cell">
       <CheckPills check={check} />
       <p>{facts.join(', ')}.</p>
       {check.problems.length === 0 ? null : (

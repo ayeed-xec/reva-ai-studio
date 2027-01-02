@@ -4,6 +4,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use studio_ports::roster::{BatchId, PersonId, Roster};
 use studio_ports::submissions::{Stage, Submissions};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::error::LabError;
@@ -122,17 +123,28 @@ impl Overview {
     }
 }
 
-pub(crate) async fn statuses(
+pub(crate) struct OwnProgress {
+    pub status: LabStatus,
+    pub extended_to: Option<OffsetDateTime>,
+}
+
+pub(crate) async fn of_person(
     submissions: &dyn Submissions,
     person: PersonId,
     assignments: &[Uuid],
-) -> Result<HashMap<Uuid, LabStatus>, LabError> {
+) -> Result<HashMap<Uuid, OwnProgress>, LabError> {
     Ok(submissions
         .progress(assignments)
         .await?
         .into_iter()
         .filter(|progress| progress.person == person)
-        .map(|progress| (progress.assignment, status(progress.stage)))
+        .map(|progress| {
+            let own = OwnProgress {
+                status: status(progress.stage),
+                extended_to: progress.extended_to,
+            };
+            (progress.assignment, own)
+        })
         .collect())
 }
 
@@ -229,11 +241,14 @@ mod tests {
             extended_to: None,
         });
 
-        let found = statuses(&submissions, asha, &[lab, other]).await?;
+        let found = of_person(&submissions, asha, &[lab, other]).await?;
 
         assert_eq!(found.len(), 0);
-        let found = statuses(&submissions, ravi, &[lab, other]).await?;
-        assert_eq!(found.get(&lab), Some(&LabStatus::Graded));
+        let found = of_person(&submissions, ravi, &[lab, other]).await?;
+        assert_eq!(
+            found.get(&lab).map(|own| own.status),
+            Some(LabStatus::Graded)
+        );
         Ok(())
     }
 }

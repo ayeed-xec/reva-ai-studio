@@ -28,7 +28,7 @@ describe('Button', () => {
     const button = screen.getByRole('button', { name: 'Later' });
     expect(button).toHaveAttribute('type', 'button');
     expect(button).not.toHaveAttribute('aria-busy');
-    expect(button.className).toContain('h-7');
+    expect(button.className).toContain('h-8');
     expect(button.className).toContain('border-transparent');
   });
 });

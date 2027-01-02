@@ -4,7 +4,7 @@ import { Panel } from "../../ui/Panel";
 import { Pill, type PillTone } from "../../ui/Pill";
 import { Table, type Column } from "../../ui/Table";
 import { workloadBoardQuery, type WorkloadBoard, type WorkloadCard } from "./api";
-import { ProblemNotice } from "./ProblemNotice";
+import { Padded, ProblemNotice } from "./ProblemNotice";
 
 const phases: Record<WorkloadCard["phase"], { label: string; tone: PillTone }> = {
   pending: { label: "Starting", tone: "info" },
@@ -54,10 +54,12 @@ const columns: readonly Column<WorkloadCard>[] = [
 function Workloads({ board }: { board: WorkloadBoard }) {
   return (
     <div className="flex flex-col gap-3">
-      <ProblemNotice problem={board.problem} />
+      <Padded>
+        <ProblemNotice problem={board.problem} />
+      </Padded>
       {board.workloads.length === 0 ? (
         board.problem === null ? (
-          <p className="text-sm text-muted">No REVA AI Studio workloads are on the GPU nodes.</p>
+          <p className="px-6 pb-4 text-sm text-muted">No REVA AI Studio workloads are on the GPU nodes.</p>
         ) : null
       ) : (
         <Table
@@ -74,7 +76,7 @@ function Workloads({ board }: { board: WorkloadBoard }) {
 export function WorkloadsPanel() {
   const board = useQuery(workloadBoardQuery);
   return (
-    <Panel title="Workloads on the GPUs">
+    <Panel title="Workloads on the GPUs" flush>
       <QueryStatus
         query={board}
         loading="Listing the workloads on the GPU nodes"

@@ -14,8 +14,7 @@ export function warningText(warnings: readonly string[]) {
     return null;
   }
   const more = warnings.length - 1;
-  const count = warnings.length === 1 ? '1 warning' : `${String(warnings.length)} warnings`;
-  return `${count}: ${first}${more > 0 ? ` and ${String(more)} more` : ''}`;
+  return more === 0 ? first : `${String(warnings.length)} warnings: ${first} and ${String(more)} more`;
 }
 
 export function WarningLine({ warnings, to, label = 'Open alerts' }: WarningLineProps) {
@@ -24,15 +23,15 @@ export function WarningLine({ warnings, to, label = 'Open alerts' }: WarningLine
     return null;
   }
   return (
-    <p role="status" className="flex flex-wrap items-center gap-x-2 rounded-box bg-warn-bg px-3 py-2 text-sm text-warn">
-      <span className="font-semibold">{text}</span>
+    <p role="status" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-box bg-warn-bg px-4 py-2.5 text-sm text-warn">
+      <span className="min-w-0 flex-1 basis-72 font-medium">{text}</span>
       {to.startsWith('#') ? (
         <a href={to} className={linkClass}>
-          → {label}
+          {label}
         </a>
       ) : (
         <Link to={to} className={linkClass}>
-          → {label}
+          {label}
         </Link>
       )}
     </p>

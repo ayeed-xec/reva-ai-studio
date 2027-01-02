@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Field, Select } from '../../ui/Field';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
-import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import {
   clockTime,
@@ -26,7 +26,7 @@ const WINDOW_LENGTHS = [30, 60, 90, 120, 180];
 export function ClassStatus({ options }: { options: ClassOptions }) {
   const share = `${String(options.gpu_shares)} shares of ${String(options.slice_memory_gib)} GB`;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-4">
       <KpiRow>
         <Kpi
           label="Minutes left today"
@@ -38,14 +38,13 @@ export function ClassStatus({ options }: { options: ClassOptions }) {
         <Kpi label="Longest run" value={`${String(options.run_minutes)} min`} />
       </KpiRow>
       {options.lab_windows.map((window) => (
-        <p key={window.id} role="status" className="rounded-box border border-line bg-info-bg px-3 py-2 text-sm text-info">
+        <p key={window.id} role="status" className="rounded-box bg-info-bg px-4 py-3 text-sm text-info">
           Lab window for {window.batch} until {clockTime(window.ends_at)}: runs from your batch go first.
         </p>
       ))}
       <p className="text-sm text-muted">
-        Runs share the class GPU and start in the order they were queued. A run may use up to{' '}
-        {gigabytes(options.budget_mib)} of memory and {String(options.run_minutes)} minutes. Minutes come back at
-        midnight.
+        Runs start in the order they were queued. Each may use up to {gigabytes(options.budget_mib)} of memory. Minutes
+        come back at midnight.
       </p>
     </div>
   );
@@ -75,9 +74,13 @@ function OpenWindowForm() {
           open.mutate({ batch: chosen, minutes: Number(minutes) });
         }
         return cohorts.length === 0 ? (
-          <EmptyState title="You teach no batches" detail="Lab windows are opened for a batch you teach." />
+          <p className="text-sm text-muted">You teach no batches. Lab windows are opened for a batch you teach.</p>
         ) : (
-          <form aria-label="Open a lab window" onSubmit={submit} className="flex flex-wrap items-end gap-3">
+          <form
+            aria-label="Open a lab window"
+            onSubmit={submit}
+            className="grid items-end gap-4 sm:grid-cols-[minmax(0,1fr)_12rem_auto]"
+          >
             <Field label="Batch">
               {(control) => (
                 <Select
@@ -102,11 +105,11 @@ function OpenWindowForm() {
                 />
               )}
             </Field>
-            <Button type="submit" variant="primary" disabled={open.isPending}>
+            <Button type="submit" disabled={open.isPending}>
               {open.isPending ? 'Opening' : 'Open lab window'}
             </Button>
             {open.error === null ? null : (
-              <p role="alert" className="w-full text-sm font-medium text-err">
+              <p role="alert" className="text-sm font-medium text-err sm:col-span-full">
                 {open.error.message}
               </p>
             )}
@@ -132,16 +135,16 @@ export function LabWindowsPanel() {
     },
   });
   return (
-    <Panel title="Lab windows">
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-muted">
-          During a lab window, fine-tune runs from the batch go ahead of other students in the class queue.
-        </p>
+    <Panel
+      title="Lab windows"
+      description="During a lab window, fine-tune runs from the batch go ahead of other students in the class queue."
+    >
+      <div className="flex flex-col gap-5">
         <OpenWindowForm />
         <QueryStatus query={windows} loading="Loading lab windows" failure="Lab windows could not be loaded">
           {({ windows: list }) =>
             list.length === 0 ? (
-              <EmptyState title="No lab window is open" detail="Open one at the start of a lab session." />
+              <p className="text-sm text-muted">No lab window is open. Open one at the start of a lab session.</p>
             ) : (
               <Table
                 caption="Open and planned lab windows"
@@ -152,16 +155,21 @@ export function LabWindowsPanel() {
                   { header: 'From', cell: (window) => clockTime(window.starts_at) },
                   { header: 'Until', cell: (window) => clockTime(window.ends_at) },
                   {
-                    header: '',
+                    header: 'Action',
                     cell: (window) => (
-                      <Button
+                      <ConfirmButton
+                        size="sm"
                         disabled={close.isPending}
-                        onClick={() => {
+                        title={`Close the lab window for ${window.batch}?`}
+                        detail="Students in this batch can no longer start runs in it."
+                        confirm="Close the window"
+                        danger
+                        onConfirm={() => {
                           close.mutate(window.id);
                         }}
                       >
                         Close
-                      </Button>
+                      </ConfirmButton>
                     ),
                   },
                 ]}

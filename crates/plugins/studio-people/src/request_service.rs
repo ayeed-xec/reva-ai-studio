@@ -5,7 +5,7 @@ use sqlx::error::DatabaseError;
 use studio_auth::service as accounts;
 use studio_auth::user::UserSummary;
 use studio_plugin::events::NotificationRequested;
-use studio_plugin::{Reach, Scope, UserId};
+use studio_plugin::{Reach, Scope, UserId, studio_date};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -231,7 +231,7 @@ pub(crate) fn notice(decided: &RequestView) -> Option<NotificationRequested> {
             format!(
                 "You now have {} more hours, to use before {}. Book a GPU to use them.{}",
                 decided.granted_hours.unwrap_or_default(),
-                plain_date(expires),
+                studio_date(expires),
                 note_text(decided.decision_note.as_deref()),
             ),
         ),
@@ -257,7 +257,7 @@ pub(crate) fn notice(decided: &RequestView) -> Option<NotificationRequested> {
             ("decision", decision.to_owned()),
             (
                 "time",
-                plain_date(decided.decided_at.unwrap_or(decided.requested_at)),
+                studio_date(decided.decided_at.unwrap_or(decided.requested_at)),
             ),
             ("detail", detail),
         ]),
@@ -268,10 +268,6 @@ fn note_text(note: Option<&str>) -> String {
     note.map_or_else(String::new, |text| {
         format!(" Note from the administrators: {text}")
     })
-}
-
-fn plain_date(moment: OffsetDateTime) -> String {
-    format!("{} {} {}", moment.day(), moment.month(), moment.year())
 }
 
 fn teaches(reach: Option<&Reach>, batches: &[Uuid]) -> bool {

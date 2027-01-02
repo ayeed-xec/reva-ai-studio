@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
-import { EmptyState } from '../../ui/states';
 import type { Artefact, MetricSample, RunDetail } from './api';
-import { stateLabels, when } from './RunState';
+import { when } from './RunState';
+import { Summary, type SummaryFact } from './Summary';
 
 const GIB = 1024 ** 3;
 
@@ -40,17 +41,20 @@ function measured(value: number | undefined, format: (value: number) => string) 
   return value === undefined ? 'No data' : format(value);
 }
 
-export function RunFacts({ run }: { run: RunDetail }) {
+function factsOf(run: RunDetail): SummaryFact[] {
+  return [
+    { label: run.booking_id === null ? 'Queued' : 'Started', value: when(run.started_at) },
+    { label: 'Finished', value: run.finished_at === null ? 'Not yet' : when(run.finished_at) },
+    { label: 'Dataset', value: run.dataset },
+    { label: 'Engine', value: run.engine === 'aidaptiv' ? 'aiDAPTIV (GPU + SSD)' : 'Standard (GPU only)' },
+    ...(run.template === 'full' ? [] : [{ label: 'LoRA rank', value: String(run.lora_rank) }]),
+    { label: 'Epochs', value: String(run.epochs) },
+  ];
+}
+
+export function RunFacts({ run, children }: { run: RunDetail; children?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-2">
-      <KpiRow>
-        <Kpi label="State" value={stateLabels[run.state]} />
-        <Kpi label={run.booking_id === null ? 'Queued' : 'Started'} value={when(run.started_at)} />
-        <Kpi label="Finished" value={run.finished_at === null ? 'Not yet' : when(run.finished_at)} />
-        <Kpi label="Engine" value={run.engine === 'aidaptiv' ? 'aiDAPTIV (GPU + SSD)' : 'Standard (GPU only)'} />
-        {run.template === 'full' ? null : <Kpi label="LoRA rank" value={String(run.lora_rank)} />}
-        <Kpi label="Epochs" value={String(run.epochs)} />
-      </KpiRow>
+    <Summary title="About this run" facts={factsOf(run)}>
       {run.continued_from === null ? null : (
         <p className="text-sm text-text">
           Continued from{' '}
@@ -59,55 +63,59 @@ export function RunFacts({ run }: { run: RunDetail }) {
           </Link>
         </p>
       )}
-      {run.outcome === null ? null : <p className="text-sm text-text">{run.outcome}</p>}
-    </div>
+      {children}
+    </Summary>
   );
 }
 
-export function GpuReadings({ samples }: { samples: readonly MetricSample[] }) {
+export function GpuReadings({ samples, live }: { samples: readonly MetricSample[]; live: boolean }) {
   const readings = gpuReadings(samples);
   return (
-    <Panel title="GPU readings">
+    <Panel title="GPU readings" flush={readings.length > 0}>
       {readings.length === 0 ? (
-        <EmptyState
-          title="No GPU readings yet"
-          detail="Memory and utilisation of the booked GPU share are recorded, at most once a minute, whenever the run is checked while it trains."
-        />
+        <p className="text-sm text-muted">
+          {live
+            ? 'Memory and utilisation appear here while the run trains.'
+            : 'No GPU readings. None were recorded for this run.'}
+        </p>
       ) : (
-        <Table
-          caption="GPU readings"
-          rows={readings}
-          rowKey={(reading) => reading.at}
-          columns={[
-            { header: 'Read at', cell: (reading) => when(reading.at) },
-            {
-              header: 'Memory used',
-              numeric: true,
-              cell: (reading) => measured(reading.memory, (bytes) => `${(bytes / GIB).toFixed(1)} GiB`),
-            },
-            {
-              header: 'Utilisation',
-              numeric: true,
-              cell: (reading) => measured(reading.utilisation, (percent) => `${percent.toFixed(0)}%`),
-            },
-          ]}
-        />
+        <div className="max-h-96 overflow-y-auto">
+          <Table
+            caption="GPU readings"
+            rows={readings}
+            rowKey={(reading) => reading.at}
+            columns={[
+              { header: 'Read at', cell: (reading) => when(reading.at) },
+              {
+                header: 'Memory used',
+                numeric: true,
+                cell: (reading) => measured(reading.memory, (bytes) => `${(bytes / GIB).toFixed(1)} GiB`),
+              },
+              {
+                header: 'Utilisation',
+                numeric: true,
+                cell: (reading) => measured(reading.utilisation, (percent) => `${percent.toFixed(0)}%`),
+              },
+            ]}
+          />
+        </div>
       )}
     </Panel>
   );
 }
 
-export function TrainingProgress({ samples }: { samples: readonly MetricSample[] }) {
+export function TrainingProgress({ samples, live }: { samples: readonly MetricSample[]; live: boolean }) {
   const latest = (metric: MetricSample['metric']) => samples.find((sample) => sample.metric === metric)?.value;
   const loss = latest('training_loss');
   const step = latest('training_step');
   return (
     <Panel title="Training progress">
       {loss === undefined && step === undefined ? (
-        <EmptyState
-          title="No progress yet"
-          detail="The step and loss appear here once the run has a GPU share and starts training. It may wait in the queue first."
-        />
+        <p className="text-sm text-muted">
+          {live
+            ? 'The step and loss appear here once training starts. The run may wait for a GPU share first.'
+            : 'No progress recorded. The run ended before it reported a step.'}
+        </p>
       ) : (
         <KpiRow>
           <Kpi label="Step" value={measured(step, (value) => value.toFixed(0))} />
@@ -118,22 +126,23 @@ export function TrainingProgress({ samples }: { samples: readonly MetricSample[]
   );
 }
 
-export function Artefacts({ artefacts }: { artefacts: readonly Artefact[] }) {
+export function Artefacts({ artefacts, live }: { artefacts: readonly Artefact[]; live: boolean }) {
   return (
-    <Panel title="Artefacts">
+    <Panel title="Files from this run" flush={artefacts.length > 0}>
       {artefacts.length === 0 ? (
-        <EmptyState
-          title="No artefacts yet"
-          detail="The adapter weights and checkpoints are listed here when the run finishes."
-        />
+        <p className="text-sm text-muted">
+          {live
+            ? 'The adapter weights and checkpoints are listed here when the run finishes.'
+            : 'No files recorded. This run ended without files the studio could list.'}
+        </p>
       ) : (
         <Table
-          caption="Artefacts"
+          caption="Files from this run"
           rows={artefacts}
           rowKey={(artefact) => artefact.kind}
           columns={[
-            { header: 'Artefact', cell: (artefact) => artefactLabels[artefact.kind] },
-            { header: 'Location', cell: (artefact) => <span className="font-mono">{artefact.location}</span> },
+            { header: 'File', cell: (artefact) => artefactLabels[artefact.kind] },
+            { header: 'Folder on the GPU cluster', cell: (artefact) => <span className="font-mono text-xs break-all">{artefact.location}</span> },
           ]}
         />
       )}
@@ -143,16 +152,17 @@ export function Artefacts({ artefacts }: { artefacts: readonly Artefact[] }) {
 
 export function JobSpecification({ run }: { run: RunDetail }) {
   return (
-    <Panel title="Job specification">
-      <p className="mb-2 text-sm text-muted">
+    <details>
+      <summary className="cursor-pointer text-sm font-medium text-ink">Job specification</summary>
+      <p className="mt-3 text-sm text-muted">
         The Kubernetes Job created in namespace <span className="font-mono">{run.namespace}</span>.{' '}
         {run.engine === 'aidaptiv'
           ? 'aiDAPTIV needs its SSD drive, so the job runs privileged; the studio entry script locks it to its own GPU share before training starts.'
           : 'It runs without privileges, host access or a service account token.'}
       </p>
-      <pre className="overflow-x-auto rounded-box border border-line bg-side p-3 font-mono text-xs">
+      <pre className="mt-3 overflow-x-auto rounded-lg bg-side p-4 font-mono text-xs">
         {JSON.stringify(run.job_spec, null, 2)}
       </pre>
-    </Panel>
+    </details>
   );
 }

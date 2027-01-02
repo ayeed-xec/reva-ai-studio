@@ -1,6 +1,7 @@
 import { lazy } from 'react';
 import { Navigate } from 'react-router';
 import type { StudioPlugin } from '../../shell/plugin';
+import { findPeople } from './find';
 
 const UsersPage = lazy(() => import('./UsersPage'));
 const BatchesPage = lazy(() => import('./BatchesPage'));
@@ -12,6 +13,7 @@ const AccountPage = lazy(() => import('./AccountPage'));
 
 export const peoplePlugin: StudioPlugin = {
   id: 'people',
+  find: findPeople,
   routes: [
     { path: 'admin/users', element: <UsersPage /> },
     { path: 'admin/batches', element: <BatchesPage /> },

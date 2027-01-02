@@ -8,8 +8,17 @@ import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
-import { BudgetList, SliceTable, TokensChart, TotalsRow } from './UsageViews';
-import { UsageFiltersBar, filtersOf, startingFilters } from './UsageFiltersBar';
+import {
+  BudgetList,
+  QuietLine,
+  SliceTable,
+  TokensPanel,
+  Totals,
+  TwoLines,
+  UsageOverview,
+  inAndOut,
+} from './UsageViews';
+import { BucketChoice, UsageFiltersBar, filtersOf, startingFilters, type FilterState } from './UsageFiltersBar';
 import {
   lift,
   periodLabels,
@@ -64,11 +73,8 @@ function BudgetActions({ user, budgets }: { user: string; budgets: readonly Budg
   }
 
   return (
-    <form aria-label="Change this person's budget" onSubmit={submit} className="flex flex-col gap-3">
-      <p className="text-sm text-muted">
-        A top-up or a lifted cap lasts until the budget resets at midnight IST. Both are written to the change history.
-      </p>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
+    <form aria-label="Change this person's budget" onSubmit={submit} className="flex flex-col gap-5">
+      <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
         <Field label="Budget">
           {(control) => (
             <Select
@@ -95,6 +101,7 @@ function BudgetActions({ user, budgets }: { user: string; budgets: readonly Budg
             />
           )}
         </Field>
+        <div className="sm:col-span-2">
         <Field label="Reason" hint="For example: project demo, viva, exam re-sit">
           {(control) => (
             <TextInput
@@ -106,16 +113,17 @@ function BudgetActions({ user, budgets }: { user: string; budgets: readonly Budg
             />
           )}
         </Field>
+        </div>
       </div>
+      <p className="text-sm text-muted">
+        A top-up or a lifted cap lasts until the budget resets at midnight IST. Both are written to the change history.
+      </p>
       {failure === null ? null : (
         <p role="alert" className="text-sm font-medium text-err">
           {failure.message}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" disabled={busy || reason.trim() === '' || !(extra > 0)}>
-          Add tokens
-        </Button>
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
           disabled={busy || reason.trim() === ''}
           onClick={() => {
@@ -124,18 +132,32 @@ function BudgetActions({ user, budgets }: { user: string; budgets: readonly Budg
         >
           {current?.lifted === true ? 'Put the cap back' : 'Lift the cap'}
         </Button>
+        <Button type="submit" variant="primary" disabled={busy || reason.trim() === '' || !(extra > 0)}>
+          Add tokens
+        </Button>
       </div>
     </form>
   );
 }
 
 const requestColumns = [
-  { header: 'When', cell: (request: UsageRequest) => formatDateTime(request.at) },
-  { header: 'Source', cell: (request: UsageRequest) => sourceLabels[request.source] },
-  { header: 'Model', cell: (request: UsageRequest) => request.model },
-  { header: 'Result', cell: (request: UsageRequest) => outcomes[request.outcome] ?? request.outcome },
-  { header: 'Input tokens', numeric: true, cell: (request: UsageRequest) => tokens(request.input_tokens) },
-  { header: 'Output tokens', numeric: true, cell: (request: UsageRequest) => tokens(request.output_tokens) },
+  {
+    header: 'Request',
+    cell: (request: UsageRequest) => <TwoLines main={sourceLabels[request.source]} more={request.model} />,
+  },
+  {
+    header: 'Result',
+    cell: (request: UsageRequest) => (
+      <TwoLines main={outcomes[request.outcome] ?? request.outcome} more={formatDateTime(request.at)} />
+    ),
+  },
+  {
+    header: 'Tokens',
+    numeric: true,
+    cell: (request: UsageRequest) => (
+      <TwoLines main={tokens(request.input_tokens + request.output_tokens)} more={inAndOut(request)} />
+    ),
+  },
 ];
 
 function PersonUsage({ everyone }: { everyone: boolean }) {
@@ -145,63 +167,60 @@ function PersonUsage({ everyone }: { everyone: boolean }) {
   const person = useQuery({ ...personUsageQuery(userId, filters), placeholderData: keepPreviousData });
   const back = everyone ? '/admin/usage' : '/teaching/usage';
   const name = person.data?.report.top_people[0]?.label ?? 'One person';
+  const change = (next: FilterState) => {
+    setState({ ...next, role: '', batch: '' });
+  };
   return (
     <>
-      <PageHead
-        title={`${name}: token usage`}
-        subtitle="Every request this person made, by model and source, and the budgets that apply to them."
-        actions={<ButtonLink to={back}>Back to everyone</ButtonLink>}
-      />
-      <div className="flex flex-col gap-4">
-        <UsageFiltersBar
-          state={state}
-          onChange={(next) => {
-            setState({ ...next, role: '', batch: '' });
-          }}
-          everyone={false}
-        />
-        <QueryStatus query={person} loading="Loading this person's usage" failure="This person's usage could not be loaded">
-          {(usage) => (
-            <div className="flex flex-col gap-4">
-              <Panel title="Budget">
-                <div className="flex flex-col gap-4">
-                  <BudgetList budgets={usage.budgets} enforced whose="theirs" />
-                  {everyone ? <BudgetActions user={usage.user_id} budgets={usage.budgets} /> : null}
-                </div>
-              </Panel>
-              <TotalsRow label="In this range" totals={usage.report.totals} />
-              <Panel title="Tokens over time">
-                <TokensChart
+      <PageHead title={`${name}: token usage`} actions={<ButtonLink to={back}>Back to everyone</ButtonLink>} />
+      <UsageFiltersBar state={state} onChange={change} everyone={false} />
+      <QueryStatus query={person} loading="Loading this person's usage" failure="This person's usage could not be loaded">
+        {(usage) => (
+          <>
+            <UsageOverview
+              empty={usage.report.series.length === 0}
+              numbers={<Totals totals={usage.report.totals} />}
+              chart={
+                <TokensPanel
+                  title="Tokens over time"
                   label={`This person's tokens by ${usage.report.bucket}`}
                   series={usage.report.series}
                   from={usage.report.from}
                   to={usage.report.to}
+                  bucket={usage.report.bucket}
+                  actions={<BucketChoice state={state} onChange={change} />}
                 />
-              </Panel>
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Panel title="By model" flush>
-                  <SliceTable caption="This person's tokens by model" heading="Model" rows={usage.report.by_model} />
-                </Panel>
-                <Panel title="By source" flush>
-                  <SliceTable caption="This person's tokens by source" heading="Source" rows={usage.report.by_source} />
-                </Panel>
+              }
+            />
+            <Panel title="Budget">
+              <div className={`grid items-start gap-x-12 gap-y-6 ${everyone && usage.budgets.length > 0 ? 'lg:grid-cols-2' : 'max-w-2xl'}`}>
+                <BudgetList budgets={usage.budgets} enforced whose="theirs" />
+                {everyone ? <BudgetActions user={usage.user_id} budgets={usage.budgets} /> : null}
               </div>
-              <Panel title="Latest requests" flush>
-                {usage.recent.length === 0 ? (
-                  <p className="p-4 text-sm text-muted">No requests in this range.</p>
-                ) : (
-                  <Table
-                    caption="This person's latest requests"
-                    rows={usage.recent}
-                    rowKey={(request) => `${request.at}-${request.model}-${String(request.input_tokens)}`}
-                    columns={requestColumns}
-                  />
-                )}
+            </Panel>
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <Panel title="By source" flush>
+                <SliceTable caption="This person's tokens by source" heading="Source" rows={usage.report.by_source} />
+              </Panel>
+              <Panel title="By model" flush>
+                <SliceTable caption="This person's tokens by model" heading="Model" rows={usage.report.by_model} />
               </Panel>
             </div>
-          )}
-        </QueryStatus>
-      </div>
+            <Panel title="Latest requests" flush>
+              {usage.recent.length === 0 ? (
+                <QuietLine>No requests in this range.</QuietLine>
+              ) : (
+                <Table
+                  caption="This person's latest requests"
+                  rows={usage.recent}
+                  rowKey={(request) => `${request.at}-${request.model}-${String(request.input_tokens)}`}
+                  columns={requestColumns}
+                />
+              )}
+            </Panel>
+          </>
+        )}
+      </QueryStatus>
     </>
   );
 }

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
@@ -152,6 +153,7 @@ function Browser() {
                   header: 'Copy',
                   cell: (item: DriveItem) => (
                     <Button
+                      size="sm"
                       disabled={copy.isPending}
                       aria-label={`Copy ${item.name} to my datasets`}
                       onClick={() => {
@@ -204,14 +206,18 @@ export function OneDrivePanel() {
       title="Import from OneDrive"
       actions={
         linked ? (
-          <Button
+          <ConfirmButton
             disabled={disconnect.isPending}
-            onClick={() => {
+            title="Disconnect OneDrive?"
+            detail="The studio forgets your Microsoft permission. Datasets you already copied stay here."
+            confirm="Disconnect"
+            danger
+            onConfirm={() => {
               disconnect.mutate();
             }}
           >
             Disconnect OneDrive
-          </Button>
+          </ConfirmButton>
         ) : null
       }
     >
@@ -233,13 +239,12 @@ export function OneDrivePanel() {
               );
             case 'not_connected':
               return (
-                <div className="flex flex-col items-start gap-3 text-sm">
+                <div className="flex max-w-[64ch] flex-col items-start gap-4 text-sm">
                   <p>
                     Copy files or folders from your OneDrive into your datasets. Microsoft asks you once to let the
                     studio read your files; the studio never changes or deletes them.
                   </p>
                   <Button
-                    variant="primary"
                     disabled={connect.isPending}
                     onClick={() => {
                       connect.mutate();

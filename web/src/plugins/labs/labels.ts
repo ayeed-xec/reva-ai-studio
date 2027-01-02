@@ -1,5 +1,6 @@
 import type { PillTone } from '../../ui/Pill';
 import type { ClassSlot, LabStatus, LabTeamRole, LiveStudent, Rung, Runtime } from './api';
+import { STUDIO_TIME_ZONE, formatClock, fromStudioInput } from '../../ui/formatDate';
 
 export const rungLabels: Record<Rung, string> = {
   cpu_only: 'No GPU: classical machine learning',
@@ -15,7 +16,7 @@ export const runtimeLabels: Record<Runtime, string> = {
 };
 
 export const statusLabels: Record<LabStatus, { label: string; tone: PillTone }> = {
-  not_started: { label: 'Not started', tone: 'neutral' },
+  not_started: { label: 'Not submitted', tone: 'neutral' },
   submitted: { label: 'Submitted', tone: 'info' },
   graded: { label: 'Graded', tone: 'ok' },
 };
@@ -31,13 +32,24 @@ export const readyReasons: Record<Exclude<Rung, 'training_slice'>, string> = {
   frozen_model: 'This model is already running. No reservation needed.',
 };
 
-const day = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-const clock = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
-const date = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+const day = new Intl.DateTimeFormat('en-IN', { timeZone: STUDIO_TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short' });
+const date = new Intl.DateTimeFormat('en-IN', { timeZone: STUDIO_TIME_ZONE, day: 'numeric', month: 'short' });
 
 export function formatMoment(iso: string) {
   const moment = new Date(iso);
-  return `${day.format(moment)}, ${clock.format(moment)}`;
+  return `${day.format(moment)}, ${formatClock(moment)}`;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function dueIn(iso: string, now: Date) {
+  const left = new Date(iso).getTime() - now.getTime();
+  if (left < 0) {
+    return { label: 'Past due', soon: true };
+  }
+  const days = Math.floor(left / DAY_MS);
+  const label = days === 0 ? 'Due within a day' : `Due in ${String(days)} ${days === 1 ? 'day' : 'days'}`;
+  return { label, soon: days < 2 };
 }
 
 export function formatDate(iso: string) {
@@ -45,24 +57,15 @@ export function formatDate(iso: string) {
 }
 
 export function formatPeriod(startsAt: string, endsAt: string) {
-  return `${formatMoment(startsAt)} to ${clock.format(new Date(endsAt))}`;
+  return `${formatMoment(startsAt)} to ${formatClock(endsAt)}`;
 }
 
 export function describeSlot(slot: ClassSlot) {
   return `${slot.name}, ${formatPeriod(slot.starts_at, slot.ends_at)}`;
 }
 
-export function toLocalInput(moment: Date) {
-  const offset = moment.getTimezoneOffset() * 60 * 1000;
-  return new Date(moment.getTime() - offset).toISOString().slice(0, 16);
-}
-
-export function fromLocalInput(value: string) {
-  return new Date(value).toISOString();
-}
-
 export function endOfDay(value: string) {
-  return value === '' ? null : fromLocalInput(`${value}T23:59`);
+  return value === '' ? null : fromStudioInput(`${value}T23:59`);
 }
 
 export function nextFullHour(now: Date) {

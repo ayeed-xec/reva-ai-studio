@@ -226,7 +226,7 @@ pub enum Rejected {
     CheckInNotOpen { opens_at: OffsetDateTime },
     #[error("check-in closed 15 minutes after the booking time started")]
     CheckInClosed { closed_at: OffsetDateTime },
-    #[error("the rule does not apply until {due}")]
+    #[error("the rule does not apply until {}", studio_plugin::studio_date_time(*.due))]
     NotDue { due: OffsetDateTime },
     #[error("the booking time on offer has already ended")]
     SlotOver,

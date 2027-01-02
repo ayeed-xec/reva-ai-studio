@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
+import { courseOrder } from '../../shell/programme';
 import { NoBatchState, useHasNoBatch } from '../../shell/NoBatch';
 import { adminContactQuery } from '../../shell/useRights';
 import { ButtonLink } from '../../ui/Button';
@@ -48,8 +49,8 @@ export function StepGuide({ title, lead, steps }: StepGuideProps) {
   const titleId = useId();
   if (steps === null) {
     return (
-      <section aria-labelledby={titleId} className="rounded-box border border-line bg-bg p-4 shadow-card">
-        <h3 id={titleId} className="text-base font-semibold text-ink">
+      <section aria-labelledby={titleId} className="rounded-lg bg-bg p-6 shadow-cell">
+        <h3 id={titleId} className="text-md font-medium tracking-tight text-ink">
           {title}
         </h3>
         <div role="status" className="mt-3 flex flex-col gap-2">
@@ -63,10 +64,10 @@ export function StepGuide({ title, lead, steps }: StepGuideProps) {
   const finished = steps.filter((step) => step.done).length;
   const nextIndex = steps.findIndex((step) => !step.done);
   return (
-    <section aria-labelledby={titleId} className="rounded-box border border-line bg-bg p-4 shadow-card">
+    <section aria-labelledby={titleId} className="rounded-lg bg-bg p-6 shadow-cell">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 id={titleId} className="text-base font-semibold text-ink">
+          <h3 id={titleId} className="text-md font-medium tracking-tight text-ink">
             {title}
           </h3>
           <p className="mt-0.5 text-sm text-muted">{lead}</p>
@@ -75,34 +76,31 @@ export function StepGuide({ title, lead, steps }: StepGuideProps) {
           {progressNote(finished, steps.length)}
         </Pill>
       </header>
-      <ol className="mt-4 grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
+      <ol className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
         {steps.map((step, index) => {
           const next = index === nextIndex;
           return (
-            <li
-              key={step.title}
-              aria-current={next ? 'step' : undefined}
-              className={`flex flex-col gap-2 rounded-box border p-3 ${next ? 'border-action bg-tint' : 'border-line bg-bg'}`}
-            >
-              <div className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className={`flex size-7 shrink-0 items-center justify-center rounded-pill border-2 text-xs font-bold ${markLook(step.done, next)}`}
-                >
-                  {step.done ? '✓' : String(index + 1)}
-                </span>
-                <span className="text-sm font-semibold text-ink">
-                  {step.title}
+            <li key={step.title} aria-current={next ? 'step' : undefined} className="flex gap-3">
+              <span
+                aria-hidden="true"
+                className={`flex size-6 shrink-0 items-center justify-center rounded-pill border text-xs font-medium ${markLook(step.done, next)}`}
+              >
+                {step.done ? '✓' : String(index + 1)}
+              </span>
+              <div className="flex min-w-0 flex-col items-start gap-2">
+                <span data-step className="text-base font-medium text-ink">
+                  {step.done ? (
+                    <Link to={step.to} className="text-muted no-underline hover:text-ink">
+                      {step.title}
+                    </Link>
+                  ) : (
+                    step.title
+                  )}
                   <span className="sr-only">{stepNote(step.done, next)}</span>
                 </span>
-              </div>
-              <p className="text-xs text-muted">{step.detail}</p>
-              <div className="mt-auto">
-                {next ? (
-                  <ButtonLink variant="primary" to={step.to}>
-                    {step.action}
-                  </ButtonLink>
-                ) : (
+                {step.done ? null : <p className="text-sm text-muted">{step.detail}</p>}
+                {next ? <ButtonLink to={step.to}>{step.action}</ButtonLink> : null}
+                {step.done || next ? null : (
                   <Link to={step.to} className="text-sm font-medium text-action">
                     {step.action}
                   </Link>
@@ -252,7 +250,7 @@ export function StudentLabGuide({ gradingOpen }: { gradingOpen: boolean }) {
   }
   const next = labs.data.labs
     .filter((lab) => lab.status === 'not_started')
-    .sort((left, right) => new Date(left.due_at).getTime() - new Date(right.due_at).getTime())
+    .sort(courseOrder)
     .at(0);
   if (next === undefined) {
     return null;

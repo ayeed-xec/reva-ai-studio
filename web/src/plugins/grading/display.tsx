@@ -22,6 +22,17 @@ export function StatePill({ state }: { state: SubmissionState }) {
   return <Pill tone={states[state].tone}>{states[state].label}</Pill>;
 }
 
+const shortStates: Record<SubmissionState, string> = {
+  queued: 'Waiting',
+  graded: 'Graded',
+  timed_out: 'Too slow',
+  stopped: 'Stopped',
+};
+
+export function shortState(state: SubmissionState) {
+  return shortStates[state];
+}
+
 export function nextStep(state: SubmissionState) {
   return states[state].next;
 }
@@ -58,7 +69,7 @@ export function Feedback({ feedback }: { feedback: GradingFeedback }) {
     return null;
   }
   return (
-    <div role="note" aria-label="What to fix first" className="flex flex-col gap-1 rounded-box border border-line bg-side p-3">
+    <div role="note" aria-label="What to fix first" className="flex flex-col gap-1 rounded-box bg-side p-4">
       <p className="text-xs font-semibold text-muted">What to fix first</p>
       {lines.map((line) => (
         <p key={line} className="text-sm text-ink">
@@ -76,13 +87,22 @@ export function ChecksTable({ checks }: { checks: readonly GradingCheck[] }) {
       rows={checks}
       rowKey={(check) => check.name}
       columns={[
-        { header: 'Check', cell: (check) => <span className="font-mono">{check.name}</span> },
+        {
+          header: 'Check',
+          cell: (check) => (
+            <span className="flex flex-col gap-0.5">
+              <span className="font-mono break-words">{check.name}</span>
+              {check.passed || check.message === '' ? null : (
+                <span className="break-words text-muted">{check.message}</span>
+              )}
+            </span>
+          ),
+        },
         {
           header: 'Result',
           cell: (check) => <Pill tone={check.passed ? 'ok' : 'err'}>{check.passed ? 'Passed' : 'Failed'}</Pill>,
         },
-        { header: 'Points', numeric: true, cell: (check) => `${String(check.passed ? check.points : 0)} / ${String(check.points)}` },
-        { header: 'Feedback', cell: (check) => (check.passed || check.message === '' ? '—' : check.message) },
+        { header: 'Points', numeric: true, cell: (check) => <span className="whitespace-nowrap">{`${String(check.passed ? check.points : 0)} / ${String(check.points)}`}</span> },
       ]}
     />
   );

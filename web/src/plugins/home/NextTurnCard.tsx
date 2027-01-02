@@ -106,7 +106,7 @@ export function seatLabel(turn: NextTurn): string {
 export function NextTurnView({ turn, now }: { turn: NextTurn | null; now: number }) {
   if (turn === null) {
     return (
-      <section aria-label="Your next GPU turn" className="rounded-lg border border-line bg-bg px-5 py-3 shadow-card">
+      <section aria-label="Your next GPU turn" className="rounded-panel bg-bg px-7 py-5 shadow-cell">
         <p className="text-sm text-muted">No GPU turn booked. When your mentor books a lab, your turn shows up here.</p>
       </section>
     );
@@ -118,17 +118,17 @@ export function NextTurnView({ turn, now }: { turn: NextTurn | null; now: number
   return (
     <section
       aria-label="Your next GPU turn"
-      className="flex flex-col gap-3 rounded-lg border border-line bg-bg p-5 shadow-card"
+      className="flex flex-col gap-3 rounded-panel bg-bg p-7 shadow-cell"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center gap-2">
-            <p className="text-xs font-semibold tracking-wide text-action uppercase">Your next GPU turn</p>
+            <p className="text-sm text-muted">Your next GPU turn</p>
             <span aria-live="polite">
               <Pill tone={tone}>{label}</Pill>
             </span>
           </div>
-          <p className="text-lg font-semibold text-ink">{turn.labTitle}</p>
+          <p className="text-xl font-medium tracking-tight text-ink">{turn.labTitle}</p>
           <p className="text-sm text-text">
             {turnTime(turn, now)} · {String(turn.minutes)} min
           </p>
@@ -163,5 +163,5 @@ export function NextTurnCard() {
   if (next.data === undefined) {
     return null;
   }
-  return <NextTurnView turn={next.data.turn ?? null} now={now} />;
+  return next.data.turn === null ? null : <NextTurnView turn={next.data.turn} now={now} />;
 }

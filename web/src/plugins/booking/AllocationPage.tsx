@@ -11,7 +11,7 @@ export default function AllocationPage() {
     <>
       <PageHead
         title="GPU bookings"
-        subtitle="Who holds each GPU share now, today's bookings, the standby queue, and anything on the cluster that the studio did not book."
+        subtitle="Who holds each GPU share, and who is waiting."
         actions={
           <>
             <UpdatedAgo at={allocation.dataUpdatedAt} />

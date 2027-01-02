@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, holdApi, serveApi } from '../../mocks/handlers';
 import { r0StudentNav } from '../../mocks/navigation';
@@ -81,6 +81,10 @@ function tomorrowAt(index: number) {
   const slot = studentBoard.days[1]?.slots[index];
   return slot === undefined ? '' : `Tomorrow ${span(slot.starts_at, slot.ends_at)}`;
 }
+
+beforeEach(() => {
+  server.use(serveApi('/api/booking/cards/holds', []), failApi('/api/booking/cards/menu', 403, 'You cannot book GPU cards.'));
+});
 
 describe('book gpu', () => {
   it('books_the_slot_the_student_picks', async () => {
@@ -222,7 +226,7 @@ describe('book gpu', () => {
   it('checks_in_to_a_confirmed_booking', async () => {
     let checkedIn = '';
     server.use(
-      serveApi(boardPath, { ...studentBoard, bookings: [confirmed] }),
+      serveApi(boardPath, { ...studentBoard, read_at: '2026-12-04T04:33:00Z', bookings: [confirmed] }),
       http.post('*/api/booking/researcher/bookings/:id/:action', ({ params }) => {
         checkedIn = `${String(params.id)}/${String(params.action)}`;
         return HttpResponse.json({
@@ -238,7 +242,7 @@ describe('book gpu', () => {
 
     await user.click(await screen.findByRole('button', { name: `Check in: ${slotSummary(confirmed, sizes)}` }));
 
-    expect(await screen.findByText('Checked in to S3 · GPU share (24 GB). Your session is starting on the GPU.')).toBeInTheDocument();
+    expect(await screen.findByText('Checked in to GPU share S3 (24 GB). Your session is starting on the GPU.')).toBeInTheDocument();
     expect(checkedIn).toBe(`${confirmed.id}/check-in`);
   });
 
@@ -264,7 +268,7 @@ describe('book gpu', () => {
 
     expect(
       await screen.findByText(
-        'Your session is starting on S3 · GPU share (24 GB). If a fine-tuning run is using the GPU, it starts when the run ends.',
+        'Your session is starting on GPU share S3 (24 GB). If a fine-tuning run is using the GPU, it starts when the run ends.',
       ),
     ).toBeInTheDocument();
     expect(started).toBe(`${confirmed.id}/start-session`);
@@ -296,8 +300,53 @@ describe('book gpu', () => {
     renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     const item = (await screen.findByRole('heading', { name: 'My bookings' })).closest('section');
-    expect(item).toHaveTextContent('S3 · GPU share (24 GB)');
-    expect(item).toHaveTextContent('Press Check in (start your session)');
+    expect(item).toHaveTextContent('GPU share S3 (24 GB)');
+    expect(item).toHaveTextContent('Check-in is open from 10:00 to 10:15.');
+  });
+
+  it('keeps_check_in_and_a_second_booking_off_until_they_can_work', async () => {
+    server.use(serveApi(boardPath, { ...studentBoard, bookings: [confirmed] }));
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
+
+    expect(await screen.findByRole('button', { name: `Check in: ${slotSummary(confirmed, sizes)}` })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: `${tomorrowAt(2)}: 2 free` }));
+    expect(screen.getByRole('button', { name: 'Book this time' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Join waiting list' })).toBeDisabled();
+    expect(screen.getByText(/You can have one upcoming booking at a time/)).toBeInTheDocument();
+  });
+
+  it('says_the_next_booking_holds_the_time_when_little_is_left', async () => {
+    server.use(serveApi(boardPath, { ...studentBoard, available_minutes: 0, bookings: [confirmed] }));
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
+
+    expect(await screen.findByRole('heading', { name: 'Not enough GPU time for another booking' })).toBeInTheDocument();
+    expect(screen.getByText(/Your next booking already holds its own time/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Book this time' })).toBeNull();
+  });
+
+  it('offers_the_waiting_list_when_less_than_one_booking_is_left', async () => {
+    server.use(serveApi(boardPath, { ...studentBoard, available_minutes: 45 }));
+    renderStudio({ plugins, nav: researcherNav, path: '/research' });
+
+    expect(await screen.findByText(/A booking needs 2 h and you have 45 min left/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join waiting list' })).toBeEnabled();
+  });
+
+  it('says_what_to_do_with_a_running_session', async () => {
+    const nav: ShellNav = {
+      ...researcherNav,
+      sections: [
+        ...researcherNav.sections,
+        { title: 'More', entries: [{ plugin: 'finetune', path: '/finetune', label: 'Fine-tune' }] },
+      ],
+    };
+    const active: Booking = { ...confirmed, state: 'active', session_started_at: '2026-12-04T04:33:00Z' };
+    server.use(serveApi(boardPath, { ...studentBoard, bookings: [active] }));
+    renderStudio({ plugins, nav, path: '/research' });
+
+    expect(await screen.findByText('Started at 10:03. Stops at 12:00')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Fine-tune a model' })).toHaveAttribute('href', '/finetune');
+    expect(screen.queryByRole('link', { name: 'Run one of my models' })).toBeNull();
   });
 
   it('cancels_a_booking_and_says_so_in_plain_words', async () => {
@@ -310,6 +359,7 @@ describe('book gpu', () => {
     const { user } = renderStudio({ plugins, nav: researcherNav, path: '/research' });
 
     await user.click(await screen.findByRole('button', { name: `Cancel: ${slotSummary(confirmed, sizes)}` }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Cancel this booking?' })).getByRole('button', { name: 'Cancel the booking' }));
 
     expect(await screen.findByText(`Cancelled ${slotSummary(confirmed, sizes)}.`)).toBeInTheDocument();
   });
@@ -386,7 +436,7 @@ describe('research home', () => {
 
     const slices = await screen.findByRole('list', { name: 'GPU shares now' });
     const items = within(slices).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent('· GPU share (48 GB)');
+    expect(items[0]).toHaveTextContent('(48 GB)');
     expect(items[0]).toHaveTextContent('In use');
     expect(items[1]).toHaveTextContent('Free');
     expect(screen.getByRole('heading', { name: 'Pick a 4 h booking time' })).toBeInTheDocument();

@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { QueryStatus } from '../../../shell/QueryStatus';
 import { Button } from '../../../ui/Button';
 import { Field, Select, TextInput } from '../../../ui/Field';
-import { Panel } from '../../../ui/Panel';
 import { Segmented } from '../../../ui/Segmented';
 import { ChangePanel } from '../actions/ChangePanel';
 import { modelPath, servingQuery, type ClusterAction, type ClusterModelCheck, type ClusterTier } from '../api';
+import { Part } from '../Part';
 import { ChangeProgress } from '../serving/ChangeProgress';
 import { AddForm, SwitchForm, type ModelDraft } from '../serving/EngineForms';
 
@@ -29,7 +29,7 @@ export function ServeStep({
     embedding: check?.embedding ?? false,
   };
   return (
-    <Panel title={`Serve ${folder} on the ${tier} tier`}>
+    <Part title={`Serve ${folder} on the ${tier} tier`}>
       <QueryStatus
         query={serving}
         loading="Loading the tier's engines"
@@ -41,7 +41,7 @@ export function ServeStep({
             (each) => each.tier === tier && (each.state === 'running' || each.state === 'stopped'),
           );
           return (
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-6">
               {running.map((each) => (
                 <ChangeProgress key={each.id} change={each} />
               ))}
@@ -60,8 +60,8 @@ export function ServeStep({
               ) : (
                 <ServeChoice tier={known} initial={initial} onReview={setChange} />
               )}
-              <div>
-                <Button variant="primary" onClick={onNext}>
+              <div className="flex justify-end">
+                <Button onClick={onNext}>
                   Next: check it answers
                 </Button>
               </div>
@@ -69,7 +69,7 @@ export function ServeStep({
           );
         }}
       </QueryStatus>
-    </Panel>
+    </Part>
   );
 }
 
@@ -92,8 +92,9 @@ function ServeChoice({
     label: `${each.name} (${each.served_name ?? 'nothing'})`,
   }));
   return (
-    <div className="flex flex-col gap-3">
-      <Segmented
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap">
+        <Segmented
         label="How to serve it"
         value={how}
         options={[
@@ -102,6 +103,7 @@ function ServeChoice({
         ]}
         onChange={setHow}
       />
+      </div>
       {how === 'replace' ? (
         <>
           <Field label="Engine" hint="Its current model stops being served while the engine reloads.">
@@ -126,7 +128,7 @@ function ServeChoice({
             A new engine needs a free GPU and a model volume with its own name. First make the volume, like the one of
             an engine already on the tier; then review the new engine.
           </p>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid items-start gap-x-8 gap-y-5 md:grid-cols-2">
             <Field label="New engine name" hint="Lowercase letters, digits and dashes.">
               {(control) => (
                 <TextInput

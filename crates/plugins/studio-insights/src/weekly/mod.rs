@@ -369,7 +369,10 @@ pub(crate) async fn build(
         audience.named,
         &audience.named_batches,
     ));
-    let title = format!("REVA AI Studio weekly report, week of {week}, {scope}");
+    let title = format!(
+        "REVA AI Studio weekly report, week of {}, {scope}",
+        studio_plugin::day_text(week)
+    );
     Ok(Built {
         xlsx: xlsx::workbook(&sheets).map_err(|error| InsightsError::Invalid(error.to_string()))?,
         pdf: pdf::document(&title, &sheets)

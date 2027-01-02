@@ -194,6 +194,52 @@ describe('my models', () => {
     expect(screen.getByText(/Only you can call it/)).toBeInTheDocument();
   });
 
+  it('sends_a_person_without_a_booking_to_book_a_gpu', async () => {
+    const withBooking: ShellNav = {
+      ...nav,
+      sections: [...nav.sections, { title: 'GPU', entries: [{ plugin: 'booking', path: '/research', label: 'Book' }] }],
+    };
+    server.use(
+      researcher(),
+      serveApi('/api/models/models', list({ bookings: [] })),
+      serveApi(`/api/models/models/${modelId}`, model),
+    );
+    renderStudio({ plugins, nav: withBooking, path: `/my-models/${modelId}` });
+
+    expect(await screen.findByText(/You can run it during one of your GPU bookings/)).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Book a GPU' })).toHaveAttribute('href', '/research');
+  });
+
+  it('opens_the_model_page_to_carry_on_when_an_upload_breaks', async () => {
+    const half: ModelDetail = {
+      ...model,
+      source: 'upload',
+      repository: null,
+      state: 'uploading',
+      files: [{ path: 'config.json', bytes: 2, received: 0 }],
+    };
+    server.use(
+      researcher(),
+      serveApi('/api/models/models', list()),
+      serveApi(`/api/models/models/${modelId}`, half),
+      http.post('*/api/models/models', () => HttpResponse.json({ id: modelId }, { status: 201 })),
+      http.put(`*/api/models/models/${modelId}/files/:name`, () =>
+        HttpResponse.json({ code: 'no_space', message: 'Your model storage is full.' }, { status: 422 }),
+      ),
+    );
+    const { user, router } = renderStudio({ plugins, nav, path: '/my-models' });
+
+    await user.click(await screen.findByRole('radio', { name: 'My computer' }));
+    await user.type(screen.getByLabelText('Name'), 'qwen-tutor');
+    const file = Object.assign(new File(['{}'], 'config.json'), { webkitRelativePath: '' });
+    await user.upload(screen.getByLabelText('Model files'), file);
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+
+    expect(await screen.findByRole('heading', { name: 'Finish the upload' })).toBeInTheDocument();
+    expect(screen.getByText(/1 file is not complete/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/my-models/${modelId}`);
+  });
+
   it('offers_students_as_an_audience_only_when_the_policy_allows_it', async () => {
     server.use(
       researcher(),

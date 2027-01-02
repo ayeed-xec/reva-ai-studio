@@ -84,7 +84,7 @@ async fn refuses_a_run_before_the_booking_starts() -> TestResult {
     assert_eq!(answer.status, StatusCode::CONFLICT);
     assert_eq!(
         message(&answer.body),
-        "Your booking on S3 starts at 14:00 UTC on 2026-12-01. Start the run once the booking has begun."
+        "Your booking on S3 starts at 1 Dec 2026, 19:30. Start the run once the booking has begun."
     );
     assert_nothing_started(&lab).await
 }
@@ -105,7 +105,7 @@ async fn refuses_a_run_after_the_booking_ends() -> TestResult {
         .await?;
 
     assert_eq!(answer.status, StatusCode::CONFLICT);
-    assert!(message(&answer.body).contains("ended at 08:00 UTC on 2026-12-01"));
+    assert!(message(&answer.body).contains("ended at 1 Dec 2026, 13:30"));
     assert_nothing_started(&lab).await
 }
 

@@ -5,6 +5,7 @@ import { Panel } from '../../../ui/Panel';
 import { EmptyState } from '../../../ui/states';
 import { runbooksQuery } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { Rows } from '../Rows';
 import { RunCard } from './RunCard';
 import { StartRun } from './StartRun';
 
@@ -14,28 +15,48 @@ export default function RunbooksPage() {
     <>
       <PageHead
         title="Runbooks"
-        subtitle="Step-by-step guides for work done on the servers themselves. Start one, then mark each step done so others can see where it stands."
+        subtitle="Guides for work done on the servers themselves. Mark each step done so others see where it stands."
       />
       <ConsoleLinks />
       <QueryStatus query={runbooks} loading="Loading the runbooks" failure="The runbooks could not be loaded">
-        {(list) => (
-          <>
-            <Panel title="In progress and finished">
-              {list.runs.length === 0 ? (
-                <EmptyState title="No runbook has been started" detail="Pick a runbook below and start it." />
-              ) : (
-                <ul className="flex flex-col gap-3">
-                  {list.runs.map((run) => (
-                    <RunCard key={run.id} run={run} />
-                  ))}
-                </ul>
+        {(list) => {
+          const open = list.runs.filter((run) => run.next_step !== null);
+          const finished = list.runs.filter((run) => run.next_step === null);
+          return (
+            <>
+              {open.length === 0 ? null : (
+                <Panel title="In progress" flush>
+                  <Rows label="Runbooks in progress">
+                    {open.map((run, index) => (
+                      <RunCard key={run.id} run={run} first={index === 0} />
+                    ))}
+                  </Rows>
+                </Panel>
               )}
-            </Panel>
-            {list.runbooks.map((runbook) => (
-              <StartRun key={runbook.id} runbook={runbook} />
-            ))}
-          </>
-        )}
+              {list.runbooks.length === 0 ? null : (
+                <Panel title="Start a runbook" flush>
+                  <Rows label="Runbooks">
+                    {list.runbooks.map((runbook) => (
+                      <StartRun key={runbook.id} runbook={runbook} />
+                    ))}
+                  </Rows>
+                </Panel>
+              )}
+              {finished.length === 0 ? null : (
+                <Panel title="Finished" flush>
+                  <Rows label="Finished runbooks">
+                    {finished.map((run) => (
+                      <RunCard key={run.id} run={run} first={false} />
+                    ))}
+                  </Rows>
+                </Panel>
+              )}
+              {list.runbooks.length === 0 && list.runs.length === 0 ? (
+                <EmptyState title="No runbooks yet" detail="Runbooks appear here once the studio has them." />
+              ) : null}
+            </>
+          );
+        }}
       </QueryStatus>
     </>
   );

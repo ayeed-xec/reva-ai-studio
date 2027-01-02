@@ -64,7 +64,7 @@ export function Tabs({ label, tabs, initial, selected: chosen, onSelect }: TabsP
         aria-label={label}
         tabIndex={-1}
         onKeyDown={handleKeyDown}
-        className="inline-flex max-w-full gap-0.5 self-start overflow-x-auto rounded-box border border-line bg-hover p-0.5"
+        className="inline-flex max-w-full gap-0.5 self-start overflow-x-auto rounded-pill bg-side p-1"
       >
         {tabs.map((tab, index) => (
           <button
@@ -81,7 +81,7 @@ export function Tabs({ label, tabs, initial, selected: chosen, onSelect }: TabsP
             onClick={() => {
               setSelectedIndex(index);
             }}
-            className="whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium text-muted hover:bg-bg/60 hover:text-ink aria-selected:bg-bg aria-selected:text-ink aria-selected:shadow-card"
+            className="whitespace-nowrap rounded-pill px-4 py-1.5 text-sm font-medium text-muted hover:bg-bg/60 hover:text-ink aria-selected:bg-bg aria-selected:text-ink aria-selected:shadow-card"
           >
             {tab.label}
           </button>

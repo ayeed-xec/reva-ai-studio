@@ -1,6 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { QueryStatus } from "../../shell/QueryStatus";
+import { dateSteps } from "../../ui/chartGeometry";
+import { dayName } from "../../ui/DayChart";
+import { formatDate } from "../../ui/formatDate";
 import { Kpi, KpiRow } from "../../ui/Kpi";
 import { Panel } from "../../ui/Panel";
 import { Segmented } from "../../ui/Segmented";
@@ -22,21 +25,49 @@ import {
   topUsersQuery,
   counted,
   roleName,
+  orNoData,
+  type InsightsAi,
   type InsightsModel,
+  type InsightsOverview,
+  type InsightsStudents,
   type InsightsPerson,
   type Ranking,
   type Scope,
 } from "./api";
-import { DayChart, PeakHours } from "./charts";
+import { DayChart, PeakHours, Reading, peakReading } from "./charts";
+import { Fact, Facts, Stacked } from "./Facts";
 import { InsightTable, type InsightColumn } from "./InsightTable";
+import { RateChart } from "./RateChart";
+
+const joined = (...parts: readonly (string | null)[]) => parts.filter((part) => part !== null && part !== "").join(", ");
 
 function personColumns<Row extends { person: InsightsPerson }>(): InsightColumn<Row>[] {
   return [
-    { header: "Person", value: (row) => personLabel(row.person) },
+    {
+      header: "Person",
+      value: (row) => personLabel(row.person),
+      show: (row) => (
+        <Stacked
+          main={<span className="font-medium text-ink">{personLabel(row.person)}</span>}
+          under={joined(row.person.departments, row.person.cohorts)}
+        />
+      ),
+    },
     { header: "Role", value: (row) => roleName(row.person.role) },
-    { header: "Programme", value: (row) => row.person.departments },
-    { header: "Batches", value: (row) => row.person.cohorts },
+    { header: "Programme", exportOnly: true, value: (row) => row.person.departments },
+    { header: "Batches", exportOnly: true, value: (row) => row.person.cohorts },
   ];
+}
+
+const weekFrom = (week: string) => formatDate(`${week}T00:00:00+05:30`);
+
+function highest<Point>(points: readonly Point[], value: (point: Point) => number): Point | null {
+  const [first, ...rest] = points;
+  if (first === undefined) {
+    return null;
+  }
+  const top = rest.reduce((best, point) => (value(point) > value(best) ? point : best), first);
+  return value(top) > 0 ? top : null;
 }
 
 const milliseconds = (value: number | null | undefined) =>
@@ -51,8 +82,15 @@ function modelColumns(withLatency: boolean): InsightColumn<InsightsModel>[] {
     { header: "Output tokens", numeric: true, value: (row) => row.output_tokens },
     ...(withLatency
       ? [
-          { header: "p50 (ms)", numeric: true, value: (row: InsightsModel) => milliseconds(row.p50_ms) },
-          { header: "p95 (ms)", numeric: true, value: (row: InsightsModel) => milliseconds(row.p95_ms) },
+          {
+            header: "p50 (ms)",
+            numeric: true,
+            value: (row: InsightsModel) => milliseconds(row.p50_ms),
+          },
+          {
+            header: "p95 (ms)",
+            numeric: true, value: (row: InsightsModel) => milliseconds(row.p95_ms),
+          },
         ]
       : []),
     {
@@ -64,21 +102,27 @@ function modelColumns(withLatency: boolean): InsightColumn<InsightsModel>[] {
   ];
 }
 
+function ActiveReading({ series }: { series: InsightsOverview["series"] }) {
+  const top = highest(series, (point) => point.active);
+  return top === null ? null : (
+    <Reading>{`The busiest day was ${dayName(top.day)}, with ${counted(top.active, "person", "people")} active.`}</Reading>
+  );
+}
+
 export function OverviewTab({ scope }: { scope: Scope }) {
   const report = useQuery({ ...overviewQuery(scope), placeholderData: keepPreviousData });
   return (
     <QueryStatus query={report} loading="Loading the overview" failure="The overview could not be loaded">
       {(overview) => (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
           <KpiRow>
             <Kpi label="Active people" value={count(overview.totals.active_users)} />
-            <Kpi label="New people" value={count(overview.totals.new_users)} />
-            <Kpi label="Sign-ins" value={count(overview.totals.sessions)} />
-            <Kpi label="GPU-hours" value={oneDecimal(overview.totals.gpu_hours)} />
             <Kpi label="Chat turns" value={count(overview.totals.chat_turns)} />
             <Kpi label="Model requests" value={count(overview.totals.requests)} />
+            <Kpi label="GPU-hours" value={oneDecimal(overview.totals.gpu_hours)} />
           </KpiRow>
           <Panel title="Daily, weekly and monthly active people">
+            <ActiveReading series={overview.series} />
             <DayChart
               label="Active people by day"
               empty="Nobody used the studio in this period"
@@ -90,6 +134,10 @@ export function OverviewTab({ scope }: { scope: Scope }) {
               ]}
             />
           </Panel>
+          <Facts label="Sign-ins">
+            <Fact label="Sign-ins" value={count(overview.totals.sessions)} />
+            <Fact label="New people" value={count(overview.totals.new_users)} />
+          </Facts>
           <div className="grid gap-4 lg:grid-cols-2">
             <Panel title="Sign-ins and new people">
               <DayChart
@@ -120,7 +168,7 @@ export function OverviewTab({ scope }: { scope: Scope }) {
             rowKey={(row) => row.week}
             empty="Nobody was active in this period"
             columns={[
-              { header: "Week from", value: (row) => row.week },
+              { header: "Week from", value: (row) => row.week, show: (row) => weekFrom(row.week) },
               { header: "Active", numeric: true, value: (row) => row.active },
               { header: "Also active the week before", numeric: true, value: (row) => row.returning },
               { header: "Active the week before", numeric: true, value: (row) => row.previous },
@@ -145,8 +193,12 @@ export function TopUsersTab({ scope }: { scope: Scope }) {
   const [by, setBy] = useState<Ranking>("chat_turns");
   const report = useQuery({ ...topUsersQuery(scope, by), placeholderData: keepPreviousData });
   return (
-    <div className="flex flex-col gap-4">
-      <Segmented label="Rank by" options={rankings} value={by} onChange={setBy} />
+    <div className="flex flex-col gap-6">
+      <div className="max-w-full self-start overflow-x-auto">
+        <div className="w-max">
+          <Segmented label="Rank by" options={rankings} value={by} onChange={setBy} />
+        </div>
+      </div>
       <QueryStatus query={report} loading="Loading the top users" failure="The top users could not be loaded">
         {(top) => (
           <InsightTable
@@ -170,6 +222,29 @@ export function TopUsersTab({ scope }: { scope: Scope }) {
   );
 }
 
+function GradeChart({ grades }: { grades: InsightsStudents["grades"] }) {
+  const points = grades
+    .map((week) => ({
+      week: week.week,
+      percent: week.points_possible === 0 ? null : (100 * week.points_earned) / week.points_possible,
+    }))
+    .sort((left, right) => left.week.localeCompare(right.week));
+  const latest = points.filter((point) => point.percent !== null).at(-1);
+  return (
+    <>
+      {latest === undefined || latest.percent === null ? null : (
+        <Reading>{`The average grade was ${latest.percent.toFixed(0)}% in the week of ${dayName(latest.week)}, the latest with graded work.`}</Reading>
+      )}
+      <RateChart
+        label="Average grade by week, as a percentage"
+        empty="No work was graded in this period"
+        weeks={dateSteps(points[0]?.week ?? "", points.at(-1)?.week ?? "", 7)}
+        lines={[{ name: "Average grade", points }]}
+      />
+    </>
+  );
+}
+
 export function StudentsTab({ scope }: { scope: Scope }) {
   const report = useQuery({ ...studentsQuery(scope), placeholderData: keepPreviousData });
   return (
@@ -180,24 +255,30 @@ export function StudentsTab({ scope }: { scope: Scope }) {
           .filter((lab) => lab.abandoned > 0)
           .sort((left, right) => right.abandoned - left.abandoned);
         return (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-6">
             <KpiRow>
               <Kpi label="Lab starts" value={count(students.totals.starts)} />
               <Kpi label="Labs completed" value={count(students.totals.completions)} />
               <Kpi
-                label="Students who finished a lab they started"
-                value={share(students.totals.students_completed, students.totals.students_started)}
+                label="Students who finished a lab"
+                detail="Of students who started one"
+                value={orNoData(share(students.totals.students_completed, students.totals.students_started))}
               />
               <Kpi
                 label="Minutes per lab session"
-                value={students.totals.starts === 0 ? "—" : oneDecimal(students.totals.task_minutes / students.totals.starts)}
-              />
-              <Kpi
-                label="Teaching-mode chat turns"
-                value={count(students.teaching.tutor_turns)}
-                detail={`${counted(students.teaching.students_chatting, "student", "students")} chatting`}
+                value={students.totals.starts === 0 ? "No data" : oneDecimal(students.totals.task_minutes / students.totals.starts)}
               />
             </KpiRow>
+            <Panel title="Grades by week">
+              <GradeChart grades={students.grades} />
+            </Panel>
+            <Facts label="Teaching-mode chat">
+              <Fact
+                label="Teaching-mode chat turns"
+                value={count(students.teaching.tutor_turns)}
+              />
+              <Fact label="Students chatting" value={count(students.teaching.students_chatting)} />
+            </Facts>
             <InsightTable
               title="Most-used labs"
               file={file("labs")}
@@ -237,24 +318,6 @@ export function StudentsTab({ scope }: { scope: Scope }) {
                 { header: "Students", numeric: true, value: (row) => row.people },
               ]}
             />
-            <Panel title="Grades by week">
-              <DayChart
-                label="Average grade by week, as a percentage"
-                empty="No work was graded in this period"
-                every="week"
-                format={(value) => `${value.toFixed(0)}%`}
-                lines={[
-                  {
-                    name: "Average grade (%)",
-                    tone: "ok",
-                    points: students.grades.map((week) => ({
-                      date: week.week,
-                      value: week.points_possible === 0 ? 0 : (100 * week.points_earned) / week.points_possible,
-                    })),
-                  },
-                ]}
-              />
-            </Panel>
             <InsightTable
               title="Grades"
               file={file("grades")}
@@ -262,7 +325,7 @@ export function StudentsTab({ scope }: { scope: Scope }) {
               rowKey={(week) => week.week}
               empty="No work was graded in this period"
               columns={[
-                { header: "Week from", value: (week) => week.week },
+                { header: "Week from", value: (week) => week.week, show: (week) => weekFrom(week.week) },
                 { header: "Submissions graded", numeric: true, value: (week) => week.graded },
                 { header: "Average grade", numeric: true, value: (week) => share(week.points_earned, week.points_possible) },
               ]}
@@ -279,7 +342,7 @@ export function FacultyTab({ scope }: { scope: Scope }) {
   return (
     <QueryStatus query={report} loading="Loading faculty's use" failure="Faculty's use could not be loaded">
       {(faculty) => (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
           <InsightTable
             title="Faculty"
             file={`insights-faculty-${scope.from}-to-${scope.to}`}
@@ -327,18 +390,21 @@ export function ResearchersTab({ scope }: { scope: Scope }) {
           researchers.rows.reduce((total, row) => total + pick(row), 0);
         const finished = sum((row) => row.finetune_succeeded + row.finetune_failed);
         return (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-6">
             <KpiRow>
               <Kpi label="GPU-hours" value={oneDecimal(sum((row) => row.gpu_hours))} />
               <Kpi label="Bookings" value={count(sum((row) => row.bookings))} />
               <Kpi label="Fine-tune runs" value={count(sum((row) => row.finetune_runs))} />
               <Kpi
                 label="Fine-tune success rate"
-                value={share(sum((row) => row.finetune_succeeded), finished)}
+                value={orNoData(share(sum((row) => row.finetune_succeeded), finished))}
                 detail="Of runs that have finished"
               />
-              <Kpi label="Datasets added" value={count(sum((row) => row.datasets))} />
             </KpiRow>
+            <Facts label="Datasets and models">
+              <Fact label="Datasets added" value={count(sum((row) => row.datasets))} />
+              <Fact label="Model requests" value={count(sum((row) => row.requests))} />
+            </Facts>
             <InsightTable
               title="Researchers"
               file={`insights-researchers-${scope.from}-to-${scope.to}`}
@@ -349,9 +415,19 @@ export function ResearchersTab({ scope }: { scope: Scope }) {
                 ...personColumns(),
                 { header: "GPU-hours", numeric: true, value: (row) => oneDecimal(row.gpu_hours) },
                 { header: "Bookings", numeric: true, value: (row) => row.bookings },
-                { header: "Fine-tune runs", numeric: true, value: (row) => row.finetune_runs },
-                { header: "Succeeded", numeric: true, value: (row) => row.finetune_succeeded },
-                { header: "Failed", numeric: true, value: (row) => row.finetune_failed },
+                {
+                  header: "Fine-tune runs",
+                  numeric: true,
+                  value: (row) => row.finetune_runs,
+                  show: (row) => (
+                    <Stacked
+                      main={count(row.finetune_runs)}
+                      under={row.finetune_runs === 0 ? "" : `${count(row.finetune_succeeded)} succeeded, ${count(row.finetune_failed)} failed`}
+                    />
+                  ),
+                },
+                { header: "Succeeded", exportOnly: true, numeric: true, value: (row) => row.finetune_succeeded },
+                { header: "Failed", exportOnly: true, numeric: true, value: (row) => row.finetune_failed },
                 { header: "Datasets", numeric: true, value: (row) => row.datasets },
                 { header: "Model requests", numeric: true, value: (row) => row.requests },
               ]}
@@ -371,12 +447,30 @@ export function ResearchersTab({ scope }: { scope: Scope }) {
   );
 }
 
+function PeakReading({ counts }: { counts: InsightsAi["peak_hours"] }) {
+  const reading = peakReading(counts);
+  return reading === null ? null : <Reading>{reading}</Reading>;
+}
+
 export function AiTab({ scope }: { scope: Scope }) {
   const report = useQuery({ ...aiQuery(scope), placeholderData: keepPreviousData });
   return (
     <QueryStatus query={report} loading="Loading AI usage" failure="AI usage could not be loaded">
       {(ai) => (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-6">
+          <KpiRow>
+            <Kpi label="Model requests" value={count(ai.models.reduce((total, row) => total + row.requests, 0))} />
+            <Kpi
+              label="Tokens"
+              value={count(ai.models.reduce((total, row) => total + row.input_tokens + row.output_tokens, 0))}
+              detail="Input and output together"
+            />
+            <Kpi label="Models used" value={count(ai.models.filter((row) => row.requests > 0).length)} />
+          </KpiRow>
+          <Panel title="Peak hours">
+            <PeakReading counts={ai.peak_hours} />
+            <PeakHours counts={ai.peak_hours} />
+          </Panel>
           <InsightTable
             title="Requests by model"
             file={`insights-models-${scope.from}-to-${scope.to}`}
@@ -385,9 +479,6 @@ export function AiTab({ scope }: { scope: Scope }) {
             empty="No model requests in this period"
             columns={modelColumns(true)}
           />
-          <Panel title="Peak hours">
-            <PeakHours counts={ai.peak_hours} />
-          </Panel>
           <InsightTable
             title="Chat attachments by type"
             file={`insights-attachments-${scope.from}-to-${scope.to}`}
@@ -433,7 +524,7 @@ function SummaryMail() {
         Email me each weekly summary
       </label>
       {change.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-sm text-err">
           Your choice could not be saved. Try again in a minute.
         </p>
       ) : null}
@@ -444,7 +535,7 @@ function SummaryMail() {
 export function SummariesTab() {
   const report = useQuery(summariesQuery);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-6">
       <SummaryMail />
       <QueryStatus
         query={report}
@@ -458,17 +549,15 @@ export function SummariesTab() {
               detail="The researcher model writes one each Monday for the week before, once the figures are refreshed."
             />
           ) : (
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-6">
               <p className="text-sm text-muted">
-                Each summary covers a complete week, Monday to Sunday on India time. This week so far is on the Overview
-                tab; its summary is written next Monday.
+                Each summary covers Monday to Sunday, India time. This week so far is on the Overview tab.
               </p>
               {summaries.map((summary) => (
                 <Panel key={summary.week} title={`Complete week: ${weekSpan(summary.week)}`}>
-                  <p className="whitespace-pre-wrap text-sm text-text">{summary.text}</p>
+                  <p className="max-w-[75ch] whitespace-pre-wrap text-base text-text">{summary.text}</p>
                   <p className="mt-3 text-xs text-muted">
-                    Written by {summary.model} from aggregated figures only; no names, prompts or chat contents were
-                    sent to it.
+                    Written by {summary.model} from totals only. No names, prompts or chat contents were sent to it.
                   </p>
                 </Panel>
               ))}

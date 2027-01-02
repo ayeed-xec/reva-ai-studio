@@ -83,13 +83,13 @@ describe('teachers without a batch', () => {
     const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
     const section = await screen.findByRole('region', { name: 'Teachers without a batch' });
-    expect(await within(section).findByText('1 waiting')).toBeInTheDocument();
-    const table = within(section).getByRole('table', { name: 'Teachers asking to be added to a batch' });
+    expect(within(section).getByText('1 waiting')).toBeInTheDocument();
+    const table = within(section).getByRole('list', { name: 'Teachers asking to be added to a batch' });
     expect(table).toHaveTextContent('Please add me to CSE 3A, year 3.');
     await user.click(within(table).getByRole('button', { name: 'Mark Priya Nair as added' }));
 
     expect(await screen.findByText('Marked Priya Nair as added to a batch.')).toBeInTheDocument();
     expect(decision).toEqual({ added: true });
-    expect(await within(section).findByText('No batch requests are waiting.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nothing is waiting for you' })).toBeInTheDocument();
   });
 });

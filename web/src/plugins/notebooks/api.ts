@@ -120,13 +120,20 @@ export function studentVersionQuery(lab: string, student: string, version: strin
 export interface SavingVersion {
   note: string;
   notebook: string | null;
+  automatic?: boolean;
 }
 
 export function useSaveVersion(lab: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: SavingVersion) =>
-      answerOf(studioApi.POST('/api/notebooks/labs/{lab}/versions', { params: { path: { lab } }, body })),
+    networkMode: 'always',
+    mutationFn: ({ automatic = false, ...body }: SavingVersion) =>
+      answerOf(
+        studioApi.POST('/api/notebooks/labs/{lab}/versions', {
+          params: { path: { lab } },
+          body: { ...body, automatic },
+        }),
+      ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: versionsKey(lab) }),
   });
 }
@@ -170,6 +177,7 @@ export function isSubmittable(value: unknown): value is SubmittedNotebook {
 export function useSubmitSavedNotebook(assignment: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
+    networkMode: 'always',
     mutationFn: (notebook: SubmittedNotebook) => {
       if (assignment === null) {
         throw new Error('This lab is not set up for grading yet.');
@@ -198,6 +206,22 @@ export function labGradingQuery(assignment: string) {
       query.state.data?.submissions.some((submission) => submission.state === 'queued') === true
         ? GRADING_WATCH_MS
         : false,
+  });
+}
+
+export function labFileQuery(lab: string, name: string | null) {
+  return queryOptions({
+    queryKey: ['notebooks', lab, 'file', name] as const,
+    queryFn: async (): Promise<unknown> => {
+      const response = await fetch(`${liteBase(lab)}/files/${encodeURIComponent(name ?? '')}`);
+      if (!response.ok) {
+        throw refusal(response, undefined);
+      }
+      return response.json();
+    },
+    enabled: name !== null,
+    retry: false,
+    staleTime: Infinity,
   });
 }
 

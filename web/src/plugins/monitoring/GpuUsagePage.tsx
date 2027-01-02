@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { QueryStatus } from "../../shell/QueryStatus";
 import { AreaChart } from "../../ui/AreaChart";
@@ -115,7 +115,7 @@ function kindsIn(rows: readonly PersonGpuUse[]) {
   const used = new Set(rows.flatMap((row) => Object.keys(row.gpu_hours)));
   const known = gpuKinds.map((kind) => kind.key);
   return [
-    ...gpuKinds,
+    ...gpuKinds.filter((kind) => used.has(kind.key)),
     ...[...used]
       .filter((key) => !known.includes(key))
       .sort()
@@ -123,30 +123,39 @@ function kindsIn(rows: readonly PersonGpuUse[]) {
   ];
 }
 
+function Stacked({ main, under }: { main: ReactNode; under: string | null }) {
+  return (
+    <span className="flex flex-col gap-0.5">
+      <span>{main}</span>
+      {under === null ? null : <span className="font-sans text-xs text-muted">{under}</span>}
+    </span>
+  );
+}
+
 function PeopleTable({ rows }: { rows: readonly PersonGpuUse[] }) {
   if (rows.length === 0) {
     return (
-      <EmptyState
-        title="Nobody used a GPU in this period"
-        detail="GPU bookings and class or aiDAPTIV fine-tuning runs appear here once they start."
-      />
+      <p className="px-6 pb-4 text-sm text-muted">Nobody used a GPU in this period.</p>
     );
   }
   const columns: Column<PersonGpuUse>[] = [
     {
-      header: "Name",
+      header: "Person",
       cell: (row) => (
-        <Link to={`/admin/users?person=${row.user_id}`} className="text-action">
-          {row.name}
-        </Link>
+        <Stacked
+          main={
+            <Link to={`/admin/users?person=${row.user_id}`} className="font-medium text-action">
+              {row.name}
+            </Link>
+          }
+          under={row.email}
+        />
       ),
     },
-    { header: "Email", cell: (row) => row.email ?? "—" },
     {
       header: "Role",
-      cell: (row) => row.role.charAt(0).toUpperCase() + row.role.slice(1),
+      cell: (row) => <Stacked main={row.role.charAt(0).toUpperCase() + row.role.slice(1)} under={row.batches} />,
     },
-    { header: "Class or batch", cell: (row) => row.batches ?? "—" },
     ...kindsIn(rows).map((kind) => ({
       header: `${kind.label} (GPU-h)`,
       numeric: true,
@@ -158,12 +167,12 @@ function PeopleTable({ rows }: { rows: readonly PersonGpuUse[] }) {
     {
       header: "Total (GPU-h)",
       numeric: true,
-      cell: (row) => hours(row.total_gpu_hours),
-    },
-    {
-      header: "Sessions or runs",
-      numeric: true,
-      cell: (row) => String(row.sessions),
+      cell: (row) => (
+        <Stacked
+          main={<span className="font-medium text-ink">{hours(row.total_gpu_hours)}</span>}
+          under={`${String(row.sessions)} ${row.sessions === 1 ? "session or run" : "sessions or runs"}`}
+        />
+      ),
     },
     { header: "Last use", cell: (row) => lastUse(row.last_used_at) },
   ];
@@ -178,46 +187,62 @@ function PeopleTable({ rows }: { rows: readonly PersonGpuUse[] }) {
 }
 
 function UsageChart({ usage }: { usage: GpuUsageReport }) {
-  if (usage.series.every((point) => point.gpu_hours === 0)) {
-    return (
-      <EmptyState
-        title="No GPU use in this period"
-        detail="The chart fills in once someone uses a GPU."
-      />
-    );
+  const [first, ...rest] = usage.series;
+  if (first === undefined) {
+    return null;
   }
+  const top = rest.reduce((best, point) => (point.gpu_hours > best.gpu_hours ? point : best), first);
   return (
-    <AreaChart
-      label={`GPU-hours and people by ${usage.bucket}`}
-      start={instant(usage.from)}
-      end={instant(usage.to) + day - 1}
-      formatTime={dateLabel}
-      layers={[
-        {
-          name: "GPU-hours",
-          tone: "brand",
-          format: hours,
-          series: usage.series.map(
-            (point) => [instant(point.start), point.gpu_hours] as const,
-          ),
-        },
-        {
-          name: "People",
-          tone: "info",
-          format: (value) => value.toFixed(0),
-          series: usage.series.map(
-            (point) => [instant(point.start), point.people] as const,
-          ),
-        },
-      ]}
-    />
+    <figure className="flex flex-col gap-4">
+      <p className="max-w-[90ch] text-base text-text">
+        {`GPU use was highest ${usage.bucket === "week" ? "in the week of" : "on"} ${dateLabel(instant(top.start))}: ${hours(top.gpu_hours)} GPU-hours by ${String(top.people)} ${top.people === 1 ? "person" : "people"}.`}
+      </p>
+      <div className="text-brand">
+        <AreaChart
+          label={`GPU-hours and people by ${usage.bucket}`}
+          start={instant(usage.from)}
+          end={instant(usage.to) + day - 1}
+          formatTime={dateLabel}
+          layers={[
+            {
+              name: "People",
+              tone: "info",
+              format: (value) => value.toFixed(0),
+              series: usage.series.map(
+                (point) => [instant(point.start), point.people] as const,
+              ),
+            },
+            {
+              name: "GPU-hours",
+              tone: "brand",
+              format: hours,
+              series: usage.series.map(
+                (point) => [instant(point.start), point.gpu_hours] as const,
+              ),
+            },
+          ]}
+        />
+      </div>
+      <figcaption>
+        <ul aria-label="Chart legend" className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-text">
+          <li className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-3 rounded-sm bg-brand" />
+            GPU-hours, left scale
+          </li>
+          <li className="flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-3 rounded-sm bg-info" />
+            People, right scale
+          </li>
+        </ul>
+      </figcaption>
+    </figure>
   );
 }
 
 function UnattributedPanel() {
   const board = useQuery(unattributedQuery);
   return (
-    <Panel title="Cluster use not started by the studio">
+    <Panel title="Cluster use not started by the studio" flush>
       <QueryStatus
         query={board}
         loading="Loading cluster GPU use from Prometheus"
@@ -225,19 +250,16 @@ function UnattributedPanel() {
       >
         {(found) => (
           <div className="flex flex-col gap-3">
-            <p className="text-sm text-muted">
-              GPU memory each pod held over the last {String(found.window_days)}{" "}
-              days, read from Prometheus. Not tied to a person, and only as far
-              back as Prometheus keeps data. The studio&apos;s own model servers
-              and jobs are left out.
-            </p>
-            <ProblemNotice problem={found.problem} />
+            <div className="flex flex-col gap-3 px-6">
+              <p className="max-w-[80ch] text-sm text-muted">
+                GPU memory held by other pods over the last {String(found.window_days)} days. It is not tied to a person,
+                and goes back only as far as Prometheus keeps data.
+              </p>
+              <ProblemNotice problem={found.problem} />
+            </div>
             {found.pods.length === 0 ? (
               found.problem === null ? (
-                <EmptyState
-                  title="Nothing else held GPU memory"
-                  detail="Every GPU in this window was used by the studio."
-                />
+                <p className="px-6 pb-4 text-sm text-text">Nothing outside the studio held GPU memory.</p>
               ) : null
             ) : (
               <Table
@@ -279,11 +301,11 @@ export default function GpuUsagePage() {
     <>
       <PageHead
         title="GPU usage by person"
-        subtitle="Who used how many GPU-hours, from the studio's own booking and fine-tuning records. A session still running counts up to now. Days run on India time."
+        subtitle="From the studio's booking and fine-tuning records. A running session counts up to now. Days are in India time."
         actions={<ExportUsage period={period} />}
       />
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-3 rounded-box border border-line bg-side p-3">
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <Segmented
               label="Period"
@@ -299,7 +321,7 @@ export default function GpuUsagePage() {
             />
           </div>
           {range === "custom" ? (
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
+            <div className="grid gap-3 sm:grid-cols-[12rem_12rem]">
               <Field label="From">
                 {(control) => (
                   <TextInput
@@ -335,22 +357,29 @@ export default function GpuUsagePage() {
           failure="GPU usage could not be loaded"
         >
           {(usage) => (
-            <div className="flex flex-col gap-4">
-              <KpiRow>
-                <Kpi
-                  label="People who used a GPU"
-                  value={String(usage.people)}
-                />
-                <Kpi label="GPU-hours" value={hours(usage.gpu_hours)} />
-                <Kpi label="Sessions or runs" value={String(usage.sessions)} />
-              </KpiRow>
-              <Panel title="GPU-hours and people over time">
-                <UsageChart usage={usage} />
-              </Panel>
-              <Panel title="By person" flush>
-                <PeopleTable rows={usage.rows} />
-              </Panel>
-            </div>
+            usage.rows.length === 0 && usage.series.every((point) => point.gpu_hours === 0) ? (
+              <EmptyState
+                title="No GPU use in this period"
+                detail="GPU bookings and class or aiDAPTIV fine-tuning runs appear here once they start."
+              />
+            ) : (
+              <div className="flex flex-col gap-6">
+                <KpiRow>
+                  <Kpi
+                    label="People who used a GPU"
+                    value={String(usage.people)}
+                  />
+                  <Kpi label="GPU-hours" value={hours(usage.gpu_hours)} />
+                  <Kpi label="Sessions or runs" value={String(usage.sessions)} />
+                </KpiRow>
+                <Panel title="GPU-hours and people over time">
+                  <UsageChart usage={usage} />
+                </Panel>
+                <Panel title="By person" flush>
+                  <PeopleTable rows={usage.rows} />
+                </Panel>
+              </div>
+            )
           )}
         </QueryStatus>
         <UnattributedPanel />

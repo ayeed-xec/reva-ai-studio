@@ -1,18 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router';
+import { topicOf } from '../../shell/programme';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
-import { Kpi, KpiRow } from '../../ui/Kpi';
-import { PageHead } from '../../ui/PageHead';
+import { LabCover } from '../../ui/LabCover';
 import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
-import { assignedFilePath, assignedLabQuery, type Manifest } from './api';
+import { assignedFilePath, assignedLabQuery } from './api';
 import { aiHelpLabels, deviceLabels } from './experimentsApi';
 import { ChangeSummary } from './ExperimentsPanel';
-import { describeSlot, formatMoment, rungLabels, runtimeLabels } from './labels';
+import { describeSlot, dueIn, formatMoment, statusLabels } from './labels';
 
-function usesClassModel(manifest: Manifest) {
-  return manifest.rung === 'class_model' ? 'Yes' : 'No';
+function Fact({ name, children }: { name: string; children: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-sm text-muted">{name}</dt>
+      <dd className="m-0 text-base font-medium text-ink">{children}</dd>
+    </div>
+  );
 }
 
 export default function LabPage() {
@@ -21,29 +26,31 @@ export default function LabPage() {
   return (
     <QueryStatus query={page} loading="Loading the lab" failure="The lab could not be loaded">
       {({ lab, summary, manifest, files, experiments, changes }) => (
-        <div className="flex flex-col gap-4">
-          <PageHead
-            title={`${lab.slug} · ${lab.title}`}
-            {...(summary === '' ? {} : { subtitle: summary })}
-            actions={
-              <>
-                <ButtonLink to="/labs">All labs</ButtonLink>
-                <ButtonLink to={`/grading/assignments/${lab.assignment_id}`}>Submit my work</ButtonLink>
-                <ButtonLink variant="primary" to={`/notebooks/${lab.lab_id}`}>
-                  Open notebook
-                </ButtonLink>
-              </>
-            }
-          />
-          <KpiRow>
-            <Kpi label="Notebook" value={runtimeLabels[manifest.runtime]} detail={rungLabels[manifest.rung]} />
-            <Kpi label="Uses the class model" value={usesClassModel(manifest)} />
-            <Kpi label="Due" value={formatMoment(lab.due_at)} />
-          </KpiRow>
-          <p className="text-sm text-text">
-            How this works: 1 Open the notebook. 2 Work through it. 3 Submit it for grading. You do not need a key: the
-            studio signs you in to the model when you open the notebook.
-          </p>
+        <div className="flex flex-col gap-10">
+          <div className="aspect-[16/5] overflow-hidden rounded-panel">
+            <LabCover lab={lab.lab_id} title={lab.title} />
+          </div>
+          <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+            <div className="flex max-w-2xl flex-col gap-2">
+              {topicOf(lab.slug) === undefined ? null : <p className="text-sm text-muted">{topicOf(lab.slug)?.topic}</p>}
+              <h1 className="text-2xl font-medium tracking-[-0.035em] text-ink">{lab.title}</h1>
+              {summary === '' ? null : <p className="text-md text-muted">{summary}</p>}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <ButtonLink to={`/grading/assignments/${lab.assignment_id}`}>
+                {lab.status === 'not_started' ? 'Submit a file' : 'See my submission'}
+              </ButtonLink>
+              <ButtonLink variant="primary" to={`/notebooks/${lab.lab_id}`}>
+                Open notebook
+              </ButtonLink>
+            </div>
+          </div>
+          <dl className="grid gap-5 rounded-lg bg-bg p-6 shadow-cell sm:grid-cols-2 lg:grid-cols-4">
+            <Fact name="Your work">{statusLabels[lab.status].label}</Fact>
+            <Fact name="Compute">{(topicOf(lab.slug)?.gpu ?? manifest.rung === 'training_slice') ? 'GPU' : 'CPU'}</Fact>
+            <Fact name="Due">{`${formatMoment(lab.due_at)}${lab.status === 'not_started' && dueIn(lab.due_at, new Date()).label === 'Past due' ? ' (past due)' : ''}`}</Fact>
+            <Fact name="Class">{lab.class_slot === null ? 'Work at your own pace' : describeSlot(lab.class_slot)}</Fact>
+          </dl>
           {changes === null ? null : (
             <Panel title="This lab was corrected">
               <ChangeSummary notice={changes} />
@@ -69,13 +76,6 @@ export default function LabPage() {
               </ol>
             </Panel>
           )}
-          <Panel title="Class">
-            <p className="text-sm text-text">
-              {lab.class_slot === null
-                ? 'Self-paced: work on this lab any time before it is due.'
-                : `Run this lab in class: ${describeSlot(lab.class_slot)}.`}
-            </p>
-          </Panel>
           <Panel title="Lab files" flush>
             {files.length === 0 ? (
               <div className="p-4">
@@ -84,7 +84,7 @@ export default function LabPage() {
             ) : (
               <ul aria-label="Lab files">
                 {files.map((name) => (
-                  <li key={name} className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-2.5 last:border-b-0">
+                  <li key={name} className="flex items-center justify-between gap-3 px-5 py-3">
                     <span className="font-mono text-sm">{name}</span>
                     <a href={assignedFilePath(lab.assignment_id, name)} download={name} className="text-sm font-medium text-action">
                       Download {name}

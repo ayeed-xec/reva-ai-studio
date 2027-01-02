@@ -39,6 +39,7 @@ function renderAs(nav: ShellNav, path: string, rights?: string[]) {
       ? ['labs.create', 'labs.browse_library', 'labs.edit_library', 'labs.manage_library', 'people.manage_cohorts']
       : ['labs.create', 'labs.browse_library', 'labs.edit_library']);
   server.use(
+    serveApi('/api/labs/labs', { labs: [] }),
     serveApi('/api/auth/me', {
       id: '00000000-0000-7000-8000-0000000000aa',
       display_name: nav.person.display_name,
@@ -128,7 +129,7 @@ const sentimentVersion: LibraryLabVersion = {
   },
   starter: {
     cells: [
-      { kind: 'markdown', source: '# Kannada sentiment\n\nRead the **reviews** and use `pandas`.\n\n- Load data\n- Explore <img src=x onerror=alert(1)>' },
+      { kind: 'markdown', source: '# Kannada sentiment\n\nRead the **reviews** and use `pandas`.\n\n- Load data\n- Explore <img src=x onerror=alert(1)>\n\n> Just count them.\n\n| Column | Meaning |\n|---|---|\n| stars | The rating |' },
       { kind: 'code', source: 'import pandas as pd\nreviews = pd.read_csv("~/datasets/kannada-reviews/train.csv")' },
     ],
   },
@@ -189,15 +190,15 @@ describe('lab library', () => {
     server.use(serveLibrary([sentiment, segmentation]));
     renderAs(facultyNav, '/teaching/library');
 
-    const table = await screen.findByRole('table', { name: 'Labs in the library' });
-    const rows = within(table).getAllByRole('row').slice(1);
+    const table = await screen.findByRole('list', { name: 'Labs in the library' });
+    const rows = within(table).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('Sentiment of Kannada reviews');
     expect(rows[0]).toHaveTextContent('nlp-sentiment-01');
     expect(rows[0]).toHaveTextContent('CS301, AI210');
     expect(rows[0]).toHaveTextContent('Year 2');
     expect(rows[0]).toHaveTextContent('CPU');
     expect(rows[0]).toHaveTextContent('90 minutes');
-    expect(rows[0]).toHaveTextContent('Ready');
+    expect(rows[0]).not.toHaveTextContent('Planned');
     expect(rows[1]).toHaveTextContent('GPU');
     expect(within(rows[1] ?? table).getByText('Planned')).toBeInTheDocument();
     expect(within(table).getByRole('link', { name: 'Sentiment of Kannada reviews' })).toHaveAttribute(
@@ -220,7 +221,7 @@ describe('lab library', () => {
     );
     const { user, router } = renderAs(facultyNav, '/teaching/library');
 
-    await screen.findByRole('table', { name: 'Labs in the library' });
+    await screen.findByRole('list', { name: 'Labs in the library' });
     const course = screen.getByRole('combobox', { name: 'Course' });
     expect(within(course).getAllByRole('option').map((option) => option.textContent)).toEqual([
       'Any course',
@@ -238,25 +239,42 @@ describe('lab library', () => {
     expect(router.state.location.search).toBe('?course=CS450');
 
     await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'satellite');
-    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Search' }));
     await waitFor(() => {
       expect(asked.at(-1)?.get('q')).toBe('satellite');
     });
     expect(asked.at(-1)?.get('course')).toBe('CS450');
   });
 
-  it('shows_the_lab_id_in_its_own_column_and_keeps_year_track_and_domain_under_more_filters', async () => {
+  it('shows_the_lab_id_and_keeps_year_track_and_domain_under_more_filters', async () => {
     server.use(serveLibrary([sentiment]));
     const { user } = renderAs(facultyNav, '/teaching/library');
 
-    const table = await screen.findByRole('table', { name: 'Labs in the library' });
-    expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).not.toContain('Status');
-    expect(within(table).getAllByRole('columnheader')[0]).toHaveTextContent('Id');
+    const table = await screen.findByRole('list', { name: 'Labs in the library' });
+    expect(within(table).queryByText('Planned')).not.toBeInTheDocument();
+    expect(within(table).getByText('nlp-sentiment-01')).toBeInTheDocument();
     expect(within(table).getByRole('link', { name: 'Sentiment of Kannada reviews' })).toBeInTheDocument();
     const more = screen.getByText('More filters').closest('details');
     expect(more).not.toHaveAttribute('open');
     await user.click(screen.getByText('More filters'));
     expect(within(more ?? table).getByRole('combobox', { name: 'Track' })).toBeVisible();
+  });
+
+  it('filters_by_the_subject_and_the_device_each_lab_teaches_with', async () => {
+    server.use(
+      serveLibrary([
+        { ...sentiment, id: 'C01', title: 'Machines' },
+        { ...sentiment, id: 'G03', title: 'Leaves' },
+      ]),
+    );
+    const { user, router } = renderAs(facultyNav, '/teaching/library?track=gpu');
+
+    const list = await screen.findByRole('list', { name: 'Labs in the library' });
+    expect(within(list).getAllByRole('link').map((link) => link.textContent)).toEqual(['Leaves']);
+    expect(within(list).getByText('Crop leaf disease recognition')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Machine learning' }));
+    expect(await screen.findByRole('heading', { name: 'No lab matches these filters' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?track=gpu&subject=ml');
   });
 
   it('opens_more_filters_when_one_of_them_is_in_use', async () => {
@@ -278,7 +296,7 @@ describe('lab library', () => {
     expect(await screen.findByRole('heading', { name: 'No lab matches these filters' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
 
-    expect(await screen.findByRole('table', { name: 'Labs in the library' })).toHaveTextContent('Sentiment of Kannada reviews');
+    expect(await screen.findByRole('list', { name: 'Labs in the library' })).toHaveTextContent('Sentiment of Kannada reviews');
     expect(router.state.location.search).toBe('');
   });
 
@@ -295,7 +313,7 @@ describe('lab library', () => {
     server.use(serveLibrary([{ ...sentiment, hidden: true }]));
     renderAs(adminNav, '/teaching/library');
 
-    const table = await screen.findByRole('table', { name: 'Labs in the library' });
+    const table = await screen.findByRole('list', { name: 'Labs in the library' });
     expect(within(table).getByText('Hidden from faculty')).toBeInTheDocument();
   });
 });
@@ -330,6 +348,8 @@ describe('library lab preview', () => {
     expect(within(notebook).getByText('pandas').tagName).toBe('CODE');
     expect(within(notebook).getByText('Explore <img src=x onerror=alert(1)>')).toBeInTheDocument();
     expect(notebook.querySelector('img')).toBeNull();
+    expect(within(notebook).getByText('Just count them.').tagName).toBe('BLOCKQUOTE');
+    expect(within(notebook).getByRole('cell', { name: 'The rating' })).toBeInTheDocument();
     expect(within(notebook).getByText('Code')).toBeInTheDocument();
     expect(within(notebook).getByText(/reviews = pd.read_csv/)).toBeInTheDocument();
     expect(screen.queryByText(/solution\.ipynb/)).not.toBeInTheDocument();
@@ -602,7 +622,7 @@ describe('lab library administration', () => {
     );
     const { user } = renderAs(adminNav, '/admin/library');
 
-    const table = await screen.findByRole('table', { name: 'Labs in the library' });
+    const table = await screen.findByRole('list', { name: 'Labs in the library' });
     await user.click(within(table).getByRole('button', { name: `Hide ${sentiment.title} from faculty` }));
     const dialog = await screen.findByRole('dialog', { name: `Hide ${sentiment.title} from faculty?` });
     expect(dialog).toHaveTextContent('Labs they already copied keep working');

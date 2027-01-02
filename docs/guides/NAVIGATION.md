@@ -1,107 +1,72 @@
 # Finding your way around REVA AI Studio
 
-The menu on the left is grouped by what you want to do. You only see the pages your role lets you use, so your menu may be shorter than the ones below. The groups always come in this order: Home, Learn, Teaching, Research, AI tools, People and classes, GPUs and models, Reports, Settings, then Account and help. Each menu link has its own icon, and the heading at the top of each page is the same as its menu link.
+The menu on the left shows only the pages your role lets you use, so yours may be shorter than the lists below.
 
-Every page also shows where you are at the top, for example **Home / Settings / Studio settings / Sign-in**. A name is not repeated: **Home / Teaching / Lab library**, not **Lab library / Lab library**. Pages that belong together share one menu link and show tabs at the top of the page.
+## Three ways to get anywhere
 
-## Home
+- **Search**, at the top of the menu, or Cmd K on a Mac and Ctrl K elsewhere. It finds pages by name and by what they are for ("password" finds Sign-in). Students also find their labs, faculty the labs they build, and administrators people.
+- **The bell**, at the top right, shows how many messages you have not read. Most messages have a button that opens the page they are about.
+- **Help**, in the menu under your initials, answers common questions and opens the right page.
 
-Home shows what needs you now, not a list of links. Each card says what is waiting and has one button that takes you there.
+Pages that belong together share one menu link and show tabs under the page title. A link with many pages, such as **Settings**, lists them under itself in the menu.
 
-| Role | What Home shows |
-| --- | --- |
-| Admin | Requests to approve, GPUs right now (busy or free), alerts, connections and monitoring checks that need fixing, the training queue, and the **Set up a class** steps |
-| Faculty | Work to grade, labs to publish, your next class, students' GPU time requests, and the **Run a lab with your class** steps |
-| Student | Your labs and when they are due, your GPU time left, your latest grades, and the steps for your next lab |
-| Researcher | **Your projects**: your GPU bookings, your training jobs and your fine-tune runs |
+## If the connection drops or you are signed out
 
-Someone with more than one role sees one block per role.
-
-## Admin
-
-| Group | Menu link | What it is for |
-| --- | --- | --- |
-| People and classes | Requests to approve | GPU time people have asked for |
-| | People | Everyone in the studio, their role and their cluster access |
-| | Batches | Create a batch, import its students, choose who teaches it |
-| | Roles and permissions | What each role may do (advanced) |
-| GPUs and models | GPU overview | Each GPU, what runs on it, and alerts |
-| | Bookings and queue | Tabs: **GPU bookings** (who holds each GPU share, named R1, R2, R3) and **Training queue** (jobs waiting for a GPU) |
-| | Manage models | Tabs: **Models people can use** (turn a model on or off) and **Class model limits** (who goes first, how long answers may be) |
-| | Token usage | AI tokens used by role, batch, person and model |
-| | Token budgets | Daily and monthly token budgets |
-| | Cluster console (advanced) | Servers, spaces, storage, model files and serving, for IT work |
-| Reports | Insights | How the studio is used, for management and admins |
-| Teaching | Lab library | Tabs: **Browse labs** and **Manage the library** |
-| Settings | Studio settings | Tabs: **Limits**, **Features**, **Sign-in**, **Connections** |
-| | Notifications | Tabs: **Messages** (what the studio sends) and **Sent** (what went out) |
-| | Dataset storage | How much space datasets use |
-| | Manage add-ons | Add-ons that add pages to the studio |
-| | Audit log | Every change made through the studio |
-| Account and help | My notifications, Add-ons, What's new | |
-
-## Faculty
-
-| Group | Menu link | What it is for |
-| --- | --- | --- |
-| Teaching | My batches | The classes you teach and their students |
-| | Lab library | Ready-made labs to copy and adapt |
-| | Build and publish labs | Your own labs: edit them and publish them to a batch |
-| | Grade work | Submissions to check, scores to change, grades to release |
-| | Student notebooks | Saved versions of your students' notebooks |
-| | GPU time requests | Students asking for GPU time, waiting for you to agree |
-| | Batch usage | AI tokens your students used |
-| AI tools | Chat, Playground, Available models, Access keys, My usage | |
-| Account and help | My notifications, Add-ons, What's new | |
+The page you have open stays open, with a notice at the top. Keep it open, and sign in again in a new tab. Then return to your page and press **I have signed in**.
 
 ## Student
 
-| Group | Menu link | What it is for |
-| --- | --- | --- |
-| Learn | My labs | Labs published to your batch |
-| | My grades | Hand in your work and read the feedback |
-| | My notebooks | Your lab notebooks |
-| | Datasets | Data you can use in your labs |
-| | Fine-tune a model | Train a model on your data, when your class has a fine-tune pool |
-| | Ask for GPU time | Ask for GPU hours for a project |
-| AI tools | Chat, Playground, Available models, Access keys | |
-| Account and help | My notifications, Add-ons, What's new | |
+| Menu link | What it is for |
+| --- | --- |
+| Home | Your next lab, what is due and your latest grades |
+| My labs | Every lab your batch has |
+| My notebooks | Your own copy of each lab you started, with earlier versions |
+| My grades | Submit your work and read your results |
+| Practice requests | Ask for GPU time outside class |
+| AI chat | Ask the class model |
+| AI models | The models you can use, and your usage |
+| My account | Messages, notification settings and access keys |
+
+## Faculty
+
+| Menu link | What it is for |
+| --- | --- |
+| Home | Your next class and the work to review |
+| My batches | Your students, and their notebooks |
+| Build labs | Build and publish labs, or start from the lab library |
+| Timetable and booking | Plan one class or a whole term |
+| Live class | See who has started, who is stuck and who has finished |
+| Grading | Review scores and release grades |
+| Reports | Weekly report, class analytics and usage |
+
+Your own notebooks, AI chat, AI models and account are under **Personal**.
+
+## Administrator
+
+| Menu link | What it is for |
+| --- | --- |
+| Overview | What needs you, warnings, and the steps to set up a class |
+| Approvals | Requests waiting for a decision |
+| GPU calendar | Who uses the GPUs, and blocked time |
+| People and batches | Accounts, roles and classes |
+| AI models | Which models people can use, and access keys |
+| Reports | Weekly report, analytics, usage and GPU overview |
+| Settings | Help contact, budgets, model limits, notifications, sign-in, the lab library and backups |
+| Audit log | Every change, with who and when |
+| Research | GPU bookings and the training queue |
+
+**Teaching** and **Personal** hold the pages faculty and students use. **Advanced** holds the cluster console, role permissions, connections and features.
 
 ## Researcher
 
-| Group | Menu link | What it is for |
-| --- | --- | --- |
-| Research | Book a GPU | Your research hours and the times you can book |
-| | Training jobs | Queue a job that starts when a GPU share is free |
-| | Fine-tune a model | Train a model on your data in a booked time |
-| | Ask for GPU time | Ask for more GPU hours |
-| AI tools | Chat, Playground, Available models, Access keys | |
-| Account and help | My notifications, Add-ons, What's new | |
-
-Researchers and admins also see the researcher-tier models in **Chat** and **Available models**. The **Tier** column on Available models says whether a model is a Student or a Researcher model, and the Chat model picker labels each model the same way. Chat still starts on the student model; an answer from a researcher model counts against your token budget on the researcher tier. Students and faculty see only the student models.
-
-## Old names
-
-Addresses did not change, so bookmarks still work. Only the names in the menu did. Since rc.3 the page headings use the menu names too: Labs is **Build and publish labs**, Grading is **Grade work**, Monitoring and alerts is **GPU overview**, GPU allocation is **GPU bookings**, Waiting training jobs is **Training queue**, Model gateway is **Class model limits**, Model catalogue is **Models people can use**, My experiments is **Training jobs**, Request GPU hours is **Ask for GPU time**, Notebooks is **My notebooks**, Platform settings is **Limits**, Notification templates is **Notification messages**, Notification log is **Sent notifications**, Models is **Available models** and Endorse GPU hours is **GPU time requests**.
-
-| Old name | New name |
+| Menu link | What it is for |
 | --- | --- |
-| Waiting training jobs | Training queue, under Bookings and queue |
-| GPU allocation | GPU bookings, under Bookings and queue |
-| GPU monitoring | GPU overview |
-| Model catalogue | Models people can use, under Manage models |
-| Model gateway | Class model limits, under Manage models |
-| Models (AI) | Available models |
-| Settings, Features, Sign-in, Connections | Tabs of Studio settings |
-| Notification templates, Notification log | Messages and Sent, under Notifications |
-| Requests | Requests to approve |
-| Role permissions | Roles and permissions |
-| Grading | Grade work |
-| Labs (Teaching) | Build and publish labs |
-| Grades | My grades |
-| Research home | Book a GPU |
-| My experiments | Training jobs |
-| Fine-tune | Fine-tune a model |
-| Request GPU hours | Ask for GPU time |
-| Endorse GPU hours | GPU time requests |
-| Notifications (Account) | My notifications |
+| Home | Start or continue your work |
+| Book a GPU | Reserve a GPU share and check in |
+| Training jobs | Queue a job that starts when a GPU share is free |
+| My models | Models you added |
+| Fine-tune | Train a model on your data |
+| My notebooks, Datasets, AI chat, AI models | Your files, data and the models you can use |
+| My account | Messages and notification settings |
+
+Some links appear only when an administrator has turned the feature on.

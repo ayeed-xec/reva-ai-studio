@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '../../ui/Button';
-import { Panel } from '../../ui/Panel';
+import { ConfirmDialog } from '../../ui/Dialog';
 import { Pill, type PillTone } from '../../ui/Pill';
 import { useToasts } from '../../ui/toasts';
 import {
@@ -25,12 +25,14 @@ const stateTones: Record<InstallationState, PillTone> = {
 
 interface InstalledAddonProps {
   installation: Installation;
+  reviewing: boolean;
   onReview: (installation: Installation) => void;
 }
 
-export function InstalledAddon({ installation, onReview }: InstalledAddonProps) {
+export function InstalledAddon({ installation, reviewing, onReview }: InstalledAddonProps) {
   const queryClient = useQueryClient();
   const showToast = useToasts((state) => state.show);
+  const titleId = useId();
   const [confirming, setConfirming] = useState(false);
   const [showCalls, setShowCalls] = useState(false);
 
@@ -49,95 +51,101 @@ export function InstalledAddon({ installation, onReview }: InstalledAddonProps) 
     onSuccess: async (_, action) => {
       const done = { 'turn-off': 'Turned off', 'turn-on': 'Turned on', remove: 'Removed' }[action];
       showToast(`${done} ${installation.name}.`, 'ok');
-      setConfirming(false);
       await refresh();
+    },
+    onSettled: () => {
+      setConfirming(false);
     },
   });
 
   const waiting = installation.state === 'waiting_for_approval';
 
   return (
-    <Panel
-      title={`${installation.name} ${installation.version}`}
-      actions={<Pill tone={stateTones[installation.state]}>{stateLabels[installation.state]}</Pill>}
-    >
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-text">
-          {waiting ? 'Not checked until it is approved.' : `Health: ${healthLabels[installation.health]}.`}{' '}
-          <span className="text-muted">Runs at {installation.base_url}.</span>
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {waiting ? (
+    <li>
+      <section aria-labelledby={titleId} className="flex flex-col gap-4 px-6 py-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h3 id={titleId} className="text-base font-medium text-ink">
+                {`${installation.name} ${installation.version}`}
+              </h3>
+              <Pill tone={stateTones[installation.state]}>{stateLabels[installation.state]}</Pill>
+            </div>
+            <p className="text-sm break-words text-muted">
+              {waiting ? 'Not checked until it is approved.' : `Health: ${healthLabels[installation.health]}.`}{' '}
+              {`Runs at ${installation.base_url}.`}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 sm:ml-auto sm:justify-end">
+            {waiting ? (
+              <Button
+                variant={reviewing ? 'secondary' : 'primary'}
+                size="sm"
+                onClick={() => {
+                  onReview(installation);
+                }}
+              >
+                Review and approve
+              </Button>
+            ) : (
+              <>
+                <Button
+                  size="sm"
+                  aria-expanded={showCalls}
+                  onClick={() => {
+                    setShowCalls(!showCalls);
+                  }}
+                >
+                  {showCalls ? 'Hide recent calls' : 'Recent calls'}
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={change.isPending}
+                  onClick={() => {
+                    change.mutate(installation.state === 'on' ? 'turn-off' : 'turn-on');
+                  }}
+                >
+                  {installation.state === 'on' ? 'Turn off' : 'Turn on'}
+                </Button>
+              </>
+            )}
             <Button
-              variant="primary"
-              onClick={() => {
-                onReview(installation);
-              }}
-            >
-              Review and approve
-            </Button>
-          ) : (
-            <Button
+              size="sm"
               disabled={change.isPending}
-              onClick={() => {
-                change.mutate(installation.state === 'on' ? 'turn-off' : 'turn-on');
-              }}
-            >
-              {installation.state === 'on' ? 'Turn off' : 'Turn on'}
-            </Button>
-          )}
-          {waiting ? null : (
-            <Button
-              aria-expanded={showCalls}
-              onClick={() => {
-                setShowCalls(!showCalls);
-              }}
-            >
-              {showCalls ? 'Hide recent calls' : 'Recent calls'}
-            </Button>
-          )}
-          {confirming ? (
-            <>
-              <Button
-                variant="primary"
-                disabled={change.isPending}
-                onClick={() => {
-                  change.mutate('remove');
-                }}
-              >
-                Yes, remove it
-              </Button>
-              <Button
-                onClick={() => {
-                  setConfirming(false);
-                }}
-              >
-                Keep it
-              </Button>
-            </>
-          ) : (
-            <Button
               onClick={() => {
                 setConfirming(true);
               }}
             >
               Remove
             </Button>
-          )}
+          </div>
         </div>
-        {confirming ? (
-          <p className="text-sm text-text">
-            Removing {installation.name} stops it at once and deletes its access key, signing secret and everything it
-            stored here. This cannot be undone.
-          </p>
-        ) : null}
         {change.error === null ? null : (
           <p role="alert" className="text-sm font-medium text-err">
             {change.error.message}
           </p>
         )}
-        {showCalls ? <RecentCalls installationId={installation.id} name={installation.name} /> : null}
-      </div>
-    </Panel>
+        {showCalls ? (
+          <div className="-mx-6">
+            <RecentCalls installationId={installation.id} name={installation.name} />
+          </div>
+        ) : null}
+      </section>
+      {confirming ? (
+        <ConfirmDialog
+          title={`Remove ${installation.name}?`}
+          detail="It stops at once. Its access key, signing secret and everything it stored here are deleted. This cannot be undone."
+          confirm="Remove add-on"
+          danger
+          busy={change.isPending}
+          onConfirm={() => {
+            change.mutate('remove');
+          }}
+          onClose={() => {
+            setConfirming(false);
+          }}
+        />
+      ) : null}
+    </li>
   );
 }

@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { Field, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
@@ -8,8 +7,12 @@ import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
 import { approvalsQuery, approveGrantRequest, declineGrantRequest, type ComputeRequest } from './api';
-import { NothingWaiting, RequestSection } from './RequestSection';
+import { RequestCard, RequestList, RequestSection } from './RequestSection';
 import { dayOf, defaultExpiry, endOfDay, hoursCount, isOpen, outcome, shareName } from './gpuHours';
+
+function openOnly(requests: ComputeRequest[]) {
+  return requests.filter(isOpen);
+}
 
 function endorsement(request: ComputeRequest): { label: string; tone: PillTone } {
   if (!request.needs_support) {
@@ -20,7 +23,7 @@ function endorsement(request: ComputeRequest): { label: string; tone: PillTone }
     : { label: 'Not endorsed yet', tone: 'warn' };
 }
 
-function Decision({ request }: { request: ComputeRequest }) {
+function DecisionForm({ request }: { request: ComputeRequest }) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const [hours, setHours] = useState(String(request.hours));
@@ -45,104 +48,144 @@ function Decision({ request }: { request: ComputeRequest }) {
   });
   const busy = approve.isPending || decline.isPending;
   const failure = approve.error?.message ?? decline.error?.message;
-  const status = endorsement(request);
   return (
-    <li className="rounded-box border border-line p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold text-ink">
-          {request.student_name}
-          {request.batch === null ? '' : `, ${request.batch}`}
-        </h3>
-        <Pill tone={status.tone}>{status.label}</Pill>
-      </div>
-      <p className="mt-1 text-sm text-text">
-        Asked on {dayOf(request.requested_at)} for {hoursCount(request.hours)} on a {shareName(request.slice_gb)}: {request.reason}
-      </p>
-      <form
-        aria-label={`Decide on ${request.student_name}'s request`}
-        className="mt-3 grid gap-3 md:grid-cols-[1fr_1fr_2fr_auto] md:items-end"
-        onSubmit={(event) => {
-          event.preventDefault();
-          approve.mutate();
-        }}
-      >
-        <Field label="Hours to give">
-          {(control) => (
-            <TextInput
-              {...control}
-              type="number"
-              min={1}
-              max={200}
-              required
-              value={hours}
-              onChange={(event) => {
-                setHours(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field label="Use them before">
-          {(control) => (
-            <TextInput
-              {...control}
-              type="date"
-              required
-              value={expires}
-              onChange={(event) => {
-                setExpires(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field label="Note for the student (optional)" error={failure}>
-          {(control) => (
-            <TextInput
-              {...control}
-              value={note}
-              onChange={(event) => {
-                setNote(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <div className="flex gap-2">
-          <Button type="submit" variant="primary" disabled={busy}>
-            {approve.isPending ? 'Approving' : 'Approve'}
-          </Button>
-          <Button
-            disabled={busy}
-            onClick={() => {
-              decline.mutate();
+    <form
+      aria-label={`Decide on ${request.student_name}'s request`}
+      className="grid items-start gap-4 md:grid-cols-[8rem_11rem_minmax(0,1fr)_auto]"
+      onSubmit={(event) => {
+        event.preventDefault();
+        approve.mutate();
+      }}
+    >
+      <Field label="Hours to give">
+        {(control) => (
+          <TextInput
+            {...control}
+            type="number"
+            min={1}
+            max={200}
+            required
+            value={hours}
+            onChange={(event) => {
+              setHours(event.target.value);
             }}
-          >
-            {decline.isPending ? 'Declining' : 'Decline'}
-          </Button>
-        </div>
-      </form>
-    </li>
+          />
+        )}
+      </Field>
+      <Field label="Use them before">
+        {(control) => (
+          <TextInput
+            {...control}
+            type="date"
+            required
+            value={expires}
+            onChange={(event) => {
+              setExpires(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <Field label="Note for the student (optional)" error={failure}>
+        {(control) => (
+          <TextInput
+            {...control}
+            value={note}
+            onChange={(event) => {
+              setNote(event.target.value);
+            }}
+          />
+        )}
+      </Field>
+      <div className="flex justify-end gap-2 md:pt-7.5">
+        <Button
+          disabled={busy}
+          onClick={() => {
+            decline.mutate();
+          }}
+        >
+          {decline.isPending ? 'Declining' : 'Decline'}
+        </Button>
+        <Button type="submit" variant="primary" disabled={busy}>
+          {approve.isPending ? 'Approving' : 'Approve'}
+        </Button>
+      </div>
+    </form>
   );
 }
 
-function Decided({ requests }: { requests: readonly ComputeRequest[] }) {
+function OpenRequests({ requests }: { requests: readonly ComputeRequest[] }) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const current = requests.find((request) => request.id === chosen) ?? requests[0];
   return (
-    <Panel title="Recently decided" flush>
+    <RequestList label="Requests for GPU hours waiting for a decision">
+      {requests.map((request) => {
+        const status = endorsement(request);
+        return (
+          <RequestCard
+            key={request.id}
+            person={request.student_name}
+            about={`${request.batch === null ? 'Asked' : `${request.batch}, asked`} on ${dayOf(request.requested_at)}`}
+            status={<Pill tone={status.tone}>{status.label}</Pill>}
+            ask={`${hoursCount(request.hours)} on a ${shareName(request.slice_gb)}`}
+            reason={request.reason}
+            {...(request === current
+              ? {}
+              : {
+                  actions: (
+                    <Button
+                      aria-label={`Decide on ${request.student_name}'s request`}
+                      onClick={() => {
+                        setChosen(request.id);
+                      }}
+                    >
+                      Decide
+                    </Button>
+                  ),
+                })}
+          >
+            {request === current ? <DecisionForm request={request} /> : null}
+          </RequestCard>
+        );
+      })}
+    </RequestList>
+  );
+}
+
+export function DecidedGpuHours() {
+  const decided = (useQuery(approvalsQuery).data ?? []).filter((request) => !isOpen(request));
+  if (decided.length === 0) {
+    return null;
+  }
+  return (
+    <Panel title="Recently decided GPU hours" flush>
       <Table
         caption="Recently decided requests for GPU hours"
-        rows={requests}
+        rows={decided}
         rowKey={(request) => request.id}
         columns={[
-          { header: 'Student', cell: (request) => request.student_name },
-          { header: 'Asked for', cell: (request) => hoursCount(request.hours), numeric: true },
+          {
+            header: 'Student',
+            cell: (request) => (
+              <span className="grid">
+                <span className="font-medium text-ink">{request.student_name}</span>
+                <span className="text-muted">{`Asked for ${hoursCount(request.hours)}`}</span>
+              </span>
+            ),
+          },
           {
             header: 'Decision',
             cell: (request) => (
-              <Pill tone={request.status === 'approved' ? 'ok' : 'err'}>
-                {request.status === 'approved' ? 'Approved' : 'Declined'}
-              </Pill>
+              <span className="flex flex-col items-start gap-1">
+                <Pill tone={request.status === 'approved' ? 'ok' : 'err'}>
+                  {request.status === 'approved' ? 'Approved' : 'Declined'}
+                </Pill>
+                <span className="whitespace-nowrap text-muted">
+                  {request.decided_at === null ? '' : dayOf(request.decided_at)}
+                </span>
+              </span>
             ),
           },
           { header: 'Details', cell: outcome },
-          { header: 'Decided on', cell: (request) => (request.decided_at === null ? '' : dayOf(request.decided_at)) },
         ]}
       />
     </Panel>
@@ -150,34 +193,16 @@ function Decided({ requests }: { requests: readonly ComputeRequest[] }) {
 }
 
 export function GpuHourRequests() {
-  const requests = useQuery(approvalsQuery);
+  const requests = useQuery({ ...approvalsQuery, select: openOnly });
   return (
     <RequestSection
       id="gpu-hour-requests"
       title="GPU hours"
-      waiting={requests.data?.filter(isOpen).length}
-      lead="Requests for hours on the bookable research GPUs. Choose how many hours to give and the date they must be used by, or decline with a note. The person who asked is told either way. Students do not need hours for class fine-tuning: they use the class pool during lab windows."
+      query={requests}
+      waiting={requests.data?.length}
+      lead="Hours on the bookable research GPUs. The person is told either way. Class fine-tuning needs no hours: students use the class pool during lab windows."
     >
-      <QueryStatus query={requests} loading="Loading requests" failure="The requests could not be loaded">
-        {(list) => {
-          const open = list.filter(isOpen);
-          const decided = list.filter((request) => !isOpen(request));
-          return (
-            <div className="grid gap-4">
-              {open.length === 0 ? (
-                <NothingWaiting what="GPU hour requests" />
-              ) : (
-                <ul className="grid gap-3">
-                  {open.map((request) => (
-                    <Decision key={request.id} request={request} />
-                  ))}
-                </ul>
-              )}
-              {decided.length === 0 ? null : <Decided requests={decided} />}
-            </div>
-          );
-        }}
-      </QueryStatus>
+      {(open) => <OpenRequests requests={open} />}
     </RequestSection>
   );
 }

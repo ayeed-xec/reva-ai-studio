@@ -13,8 +13,8 @@ use uuid::Uuid;
 use super::diff::{CellChange, compare as compare_cells};
 use super::view::{Cell, cells};
 use super::{
-    KEEP, Kind, MAX_BYTES, Owner, Snapshot, Version, keep, keep_if_changed, put_back, store,
-    working_copy,
+    KEEP, Kind, MAX_BYTES, Owner, Snapshot, Version, keep_if_changed, keep_while_working, put_back,
+    store, working_copy,
 };
 use crate::error::NotebookError;
 use crate::{Shared, VIEW_STUDENT_VERSIONS};
@@ -36,7 +36,7 @@ impl From<&Version> for NotebookVersion {
         Self {
             id: version.id,
             kind: version.kind,
-            automatic: version.kind.automatic(),
+            automatic: version.automatic(),
             note: version.note.clone(),
             file_name: version.file_name.clone(),
             bytes: u32::try_from(version.bytes).unwrap_or_default(),
@@ -84,6 +84,8 @@ pub struct SaveVersion {
     note: String,
     #[serde(default)]
     notebook: Option<String>,
+    #[serde(default)]
+    automatic: bool,
 }
 
 #[derive(Deserialize)]
@@ -134,7 +136,9 @@ async fn page(
     version: Uuid,
     student_name: Option<String>,
 ) -> Result<VersionPage, NotebookError> {
-    let notebook = shared.notebook(owner.lab, state.clock.now()).await?;
+    let notebook = shared
+        .notebook_of(owner.student.as_uuid(), owner.lab, state.clock.now())
+        .await?;
     let version = found(state, owner, version).await?;
     let cells = cells(&text_of(shared, &version).await?)?;
     Ok(VersionPage {
@@ -195,7 +199,9 @@ pub(crate) async fn list(
     caller: Caller,
     Path(lab): Path<Uuid>,
 ) -> Result<Json<VersionList>, Problem> {
-    let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let notebook = shared
+        .notebook_of(caller.user().as_uuid(), lab, state.clock.now())
+        .await?;
     let versions = store::list(state.db.pool(), owner(caller.user(), lab))
         .await
         .map_err(NotebookError::from)?;
@@ -209,21 +215,29 @@ pub(crate) async fn save(
     Path(lab): Path<Uuid>,
     Json(body): Json<SaveVersion>,
 ) -> Result<(StatusCode, Json<NotebookVersion>), Problem> {
-    let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let notebook = shared
+        .notebook_of(caller.user().as_uuid(), lab, state.clock.now())
+        .await?;
     let working = working_copy(&shared, &caller, &notebook, body.notebook).await?;
-    let version = keep(
+    let (version, stored) = keep_while_working(
         &state,
         shared.files.as_ref(),
         owner(caller.user(), lab),
         Snapshot {
             kind: Kind::Manual,
+            autosave: body.automatic,
             note: &body.note,
             file_name: &working.file_name,
             text: working.text,
         },
     )
     .await?;
-    Ok((StatusCode::CREATED, Json(NotebookVersion::from(&version))))
+    let status = if stored {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(NotebookVersion::from(&version))))
 }
 
 pub(crate) async fn view(
@@ -244,7 +258,9 @@ pub(crate) async fn compare(
     Path(lab): Path<Uuid>,
     Query(pair): Query<Compared>,
 ) -> Result<Json<VersionComparison>, Problem> {
-    let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let notebook = shared
+        .notebook_of(caller.user().as_uuid(), lab, state.clock.now())
+        .await?;
     let owner = owner(caller.user(), lab);
     let older = found(&state, owner, pair.older).await?;
     let newer = found(&state, owner, pair.newer).await?;
@@ -265,7 +281,9 @@ pub(crate) async fn restore(
     Path((lab, version)): Path<(Uuid, Uuid)>,
     Json(body): Json<RestoreVersion>,
 ) -> Result<Json<Restored>, Problem> {
-    let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let notebook = shared
+        .notebook_of(caller.user().as_uuid(), lab, state.clock.now())
+        .await?;
     let owner = owner(caller.user(), lab);
     let chosen = found(&state, owner, version).await?;
     let text = text_of(&shared, &chosen).await?;
@@ -283,6 +301,7 @@ pub(crate) async fn restore(
                 owner,
                 Snapshot {
                     kind: Kind::BeforeRestore,
+                    autosave: false,
                     note: "",
                     file_name: &current.file_name,
                     text: current.text,
@@ -342,7 +361,7 @@ pub(crate) async fn student_list(
     caller: Caller,
     Path((lab, student)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<VersionList>, Problem> {
-    let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let notebook = shared.notebook_of(student, lab, state.clock.now()).await?;
     let name = taught_student(&shared, &caller, lab, student).await?;
     let versions = store::list(state.db.pool(), owner(UserId::from_uuid(student), lab))
         .await

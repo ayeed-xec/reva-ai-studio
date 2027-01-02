@@ -117,7 +117,7 @@ describe('model serving', () => {
     );
     const { user } = renderStudio({ plugins, nav, path: '/clusterops/serving' });
 
-    const engines = await screen.findByRole('table', { name: 'Engines of the student tier' });
+    const engines = await screen.findByRole('list', { name: 'Engines of the student tier' });
     expect(within(engines).getByText('qwen2.5-7b')).toBeInTheDocument();
     await user.click(within(engines).getByRole('button', { name: 'Switch model' }));
     const form = screen.getByRole('form', { name: 'Switch the model of student-llm' });
@@ -247,11 +247,11 @@ describe('model serving', () => {
     );
     renderStudio({ plugins, nav, path: '/clusterops/models' });
 
-    const table = await screen.findByRole('table', { name: /Last checked/ });
-    expect(within(table).getByText('student-llm')).toBeInTheDocument();
-    expect(within(table).getByText('2.0 GB')).toBeInTheDocument();
-    expect(within(table).getByRole('button', { name: 'Delete phi-3' })).toBeInTheDocument();
-    expect(within(table).queryByRole('button', { name: 'Delete qwen2.5-7b' })).toBeNull();
+    const folders = await screen.findByRole('list', { name: /Last checked/ });
+    expect(within(folders).getByText('student-llm')).toBeInTheDocument();
+    expect(within(folders).getByText('2.0 GB')).toBeInTheDocument();
+    expect(within(folders).getByRole('button', { name: 'Delete phi-3' })).toBeInTheDocument();
+    expect(within(folders).queryByRole('button', { name: 'Delete qwen2.5-7b' })).toBeNull();
     expect(screen.getByRole('form', { name: 'Download from Hugging Face' })).toBeInTheDocument();
   });
 

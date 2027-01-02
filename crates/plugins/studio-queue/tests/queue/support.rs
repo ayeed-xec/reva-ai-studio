@@ -210,6 +210,10 @@ impl Lab {
         Ok(())
     }
 
+    pub fn admission_runs_every_minute(&self) -> bool {
+        self.admission.runs_every_minute()
+    }
+
     pub async fn admission_jobs_waiting(&self) -> Result<i64, Box<dyn Error>> {
         Ok(
             sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = $1 AND state = 'queued'")

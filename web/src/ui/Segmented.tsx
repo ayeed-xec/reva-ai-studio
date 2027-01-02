@@ -10,7 +10,7 @@ interface SegmentedProps<T extends string> {
 export function Segmented<T extends string>({ label, options, value, onChange }: SegmentedProps<T>) {
   const name = useId();
   return (
-    <fieldset className="m-0 flex min-w-0 gap-0.5 rounded-box border border-line bg-side p-0.5">
+    <fieldset className="m-0 flex min-w-0 gap-0.5 rounded-pill bg-hover p-1">
       <legend className="sr-only">{label}</legend>
       {options.map((option) => (
         <label key={option.value} className="relative cursor-pointer">
@@ -24,7 +24,7 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
             }}
             className="peer sr-only"
           />
-          <span className="block rounded-[6px] border border-transparent px-3 py-1 font-mono text-xs font-medium text-muted hover:text-ink peer-checked:border-line peer-checked:bg-bg peer-checked:text-action peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-action">
+          <span className="block rounded-pill px-3.5 py-1.5 text-sm font-medium text-muted hover:text-ink peer-checked:bg-bg peer-checked:text-ink peer-checked:shadow-card peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-action">
             {option.label}
           </span>
         </label>

@@ -55,16 +55,31 @@ export function summary(cells: readonly NotebookCellChange[]) {
   return `${String(count('changed'))} changed, ${String(count('added'))} added, ${String(count('removed'))} removed, ${String(count('same'))} unchanged`;
 }
 
+function Side({ label, version }: { label: string; version: NotebookVersionComparison['older'] }) {
+  return (
+    <div className="flex flex-col gap-0.5 rounded-lg bg-bg px-6 py-5 shadow-cell">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="flex flex-col gap-0.5">
+        <span className="text-md font-medium tracking-tight text-ink">{savedAt(version)}</span>
+        <span className="text-sm text-text">{noteText(version)}</span>
+      </dd>
+    </div>
+  );
+}
+
 function Comparison({ lab, comparison }: { lab: string; comparison: NotebookVersionComparison }) {
   const [showSame, setShowSame] = useState(false);
   const shown = comparison.cells.filter((cell) => showSame || cell.change !== 'same');
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHead
         title={`Compare versions of ${comparison.lab_title}`}
-        subtitle={`Older: ${savedAt(comparison.older)} (${noteText(comparison.older)}). Newer: ${savedAt(comparison.newer)} (${noteText(comparison.newer)}).`}
         actions={<ButtonLink to={`/notebooks/${lab}`}>Back to my notebook</ButtonLink>}
       />
+      <dl className="grid gap-4 sm:grid-cols-2">
+        <Side label="Older" version={comparison.older} />
+        <Side label="Newer" version={comparison.newer} />
+      </dl>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-text">{summary(comparison.cells)}</p>
         <label className="flex items-center gap-2 text-sm text-text">
@@ -81,17 +96,17 @@ function Comparison({ lab, comparison }: { lab: string; comparison: NotebookVers
       {shown.length === 0 ? (
         <EmptyState title="No differences" detail="These two versions have the same cells and the same outputs." />
       ) : (
-        <ol className="flex flex-col gap-3" aria-label="Cells">
+        <ol className="flex flex-col gap-4" aria-label="Cells">
           {shown.map((cell, index) => (
-            <li key={index} className="flex flex-col gap-2 rounded-box border border-line bg-bg p-3">
-              <h3 className="text-sm font-semibold text-ink">{`${cellName(cell)}: ${changeWords[cell.change]}`}</h3>
+            <li key={index} className="flex flex-col gap-4 rounded-lg bg-bg p-6 shadow-cell">
+              <h3 className="text-base font-medium text-ink">{`${cellName(cell)}: ${changeWords[cell.change]}`}</h3>
               <Lines label="Code or text" lines={cell.source} />
               <Lines label="Output" lines={cell.outputs} />
             </li>
           ))}
         </ol>
       )}
-    </div>
+    </>
   );
 }
 
@@ -105,7 +120,7 @@ export default function ComparePage() {
     return (
       <EmptyState
         title="Pick two versions to compare"
-        detail="Go back to your notebook, tick two versions in the list and press Compare the two picked versions."
+        detail="Go back to your notebook, pick two versions in the list and press Compare the two picked."
         action={<ButtonLink to={`/notebooks/${labId}`}>Back to my notebook</ButtonLink>}
       />
     );

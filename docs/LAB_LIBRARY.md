@@ -206,3 +206,43 @@ On macOS, select them and choose **Compress**.
 | `labs.edit_library`   | Faculty, Admin        | Edit library labs as new versions and restore old ones. |
 
 Copying also needs `labs.create`, the same right needed to create a lab from scratch.
+
+## Story labs
+
+A browser lab can be told as a story instead of opening in JupyterLite. It is still an ordinary
+notebook: the same four files, versions, submission and checks. Add a `reva_story` object to the
+notebook's metadata and Studio shows the story page; without it the lab opens as a notebook.
+
+| Notebook metadata `reva_story` | Meaning |
+| --- | --- |
+| `format` | Always `1`. |
+| `title`, `tagline`, `minutes`, `skills` | What the cover shows. |
+| `packages` | Python packages to load before the first cell, such as `pandas`. They must be in the installed Pyodide build. |
+| `brief`, `outcome` | The problem, in Markdown, and what the student hands in. Shown on the overview page, so the notebook itself stays short. |
+| `cover` | `image` (a data URI), `alt` and `caption`. Draw it from the lab's own data. |
+| `files` | The data panel beside the notebook: `name`, `about`, `rows`, `unit`, `licence`, `source`, `source_url` and `columns` (`name`, `about`, `range`, and optional `bars` for a small chart). |
+| `marks` | The marking scheme: `criterion` and `points`. |
+| `compute` | `gpu` opens the graphics card of the student's own computer through WebGPU. The lab must still work without one. Leave it out for a CPU lab. |
+| `chapters` | In order, each with `id`, `title` and `summary`. |
+
+Each cell's metadata may hold a `reva_story` object with its `chapter` and a `kind`:
+
+| `kind` | Cell | Extra fields |
+| --- | --- | --- |
+| `text` | Markdown | None. |
+| `code` | Code the student runs and may change | `title` |
+| `setup` | Code that runs first and is not shown | None. |
+| `task` | Code the student completes; blanks are written `____` | `title`, `check`, `success`, `hints` |
+| `question` | Markdown | `prompt`, `options` (each `text`, `reply`, `right`) |
+| `explore` | Markdown | `function`, `title`, `unit`, `controls`; calls the student's function, which returns one number per bar: 24 hours, or one for each of the optional `labels` |
+
+A task's `check` is Python that raises `AssertionError` with a helpful message. It is practice
+feedback and students can read it in the notebook file, so marks still come only from `checks.py`.
+Running a cell first runs any earlier code that has not run yet. Students can add their own cells;
+they are saved and submitted with the rest.
+
+In a `gpu` lab, `reva_graphics.similarity(left, right, rows, columns, length)` multiplies every row
+of one table with every row of another on the student's graphics card. It exists only in the story
+page, and `reva_graphics.ready()` is false when the computer has no usable card, so the lab's setup
+cell must fall back to NumPy. Grading always uses the fallback. Give such a lab the track `CPU` in
+`manifest.json`: the track `GPU` reserves the university's shared GPU and needs a class session.

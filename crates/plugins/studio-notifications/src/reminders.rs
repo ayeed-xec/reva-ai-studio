@@ -3,10 +3,10 @@ use std::collections::{BTreeMap, HashMap};
 use studio_db::jobs::{JobId, NewJob};
 use studio_plugin::events::teaching::{GradesReleased, LabPublished};
 use studio_plugin::events::{Decision, DecisionKind, NotificationRequested};
-use studio_plugin::{Job, PluginState, UserId};
+use studio_plugin::{Job, PluginState, UserId, studio_date_time};
 use studio_ports::roster::{BatchId, PersonId, Roster};
 use studio_ports::submissions::{StudentProgress, Submissions};
-use time::{Duration, OffsetDateTime, UtcOffset};
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::error::NotificationsError;
@@ -139,8 +139,7 @@ pub(crate) async fn send(
         .unwrap_or_else(|| UNNAMED_BATCH.to_owned());
     for (person, time) in recipients {
         let recipient = UserId::from_uuid(person.as_uuid());
-        let offset = service::preferences(state, recipient).await?.utc_offset;
-        let time = clock_text(time, offset);
+        let time = studio_date_time(time);
         let request = if matches!(job.reminder, Reminder::GradesReleased) {
             Decision {
                 recipient,
@@ -242,50 +241,4 @@ async fn remind_later(
         (own - DUE_SOON_LEAD).max(state.clock.now()),
     )
     .await
-}
-
-fn clock_text(moment: OffsetDateTime, offset: UtcOffset) -> String {
-    let local = moment.to_offset(offset);
-    format!(
-        "{:04}-{:02}-{:02} {:02}:{:02} {}",
-        local.year(),
-        u8::from(local.month()),
-        local.day(),
-        local.hour(),
-        local.minute(),
-        zone(offset)
-    )
-}
-
-fn zone(offset: UtcOffset) -> String {
-    if offset.is_utc() {
-        return "UTC".to_owned();
-    }
-    let minutes = offset.whole_minutes();
-    let sign = if minutes < 0 { '-' } else { '+' };
-    let minutes = minutes.unsigned_abs();
-    format!("UTC{sign}{:02}:{:02}", minutes / 60, minutes % 60)
-}
-
-#[cfg(test)]
-mod tests {
-    use time::macros::datetime;
-
-    use super::*;
-
-    #[test]
-    fn writes_the_time_in_the_reader_time_zone() -> Result<(), time::error::ComponentRange> {
-        let moment = datetime!(2026-12-04 09:00 UTC);
-
-        assert_eq!(clock_text(moment, UtcOffset::UTC), "2026-12-04 09:00 UTC");
-        assert_eq!(
-            clock_text(moment, UtcOffset::from_hms(5, 30, 0)?),
-            "2026-12-04 14:30 UTC+05:30"
-        );
-        assert_eq!(
-            clock_text(moment, UtcOffset::from_hms(-10, 0, 0)?),
-            "2026-12-03 23:00 UTC-10:00"
-        );
-        Ok(())
-    }
 }

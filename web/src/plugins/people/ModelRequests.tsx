@@ -1,13 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { StudioApiError } from '../../api/client';
-import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { Field, TextArea } from '../../ui/Field';
-import { Table } from '../../ui/Table';
+import { Pill } from '../../ui/Pill';
 import { useToasts } from '../../ui/toasts';
-import { NothingWaiting, notServedHere, RequestSection } from './RequestSection';
+import { modelStateText, needsAdmin } from './modelStates';
+import { RequestCard, RequestList, RequestSection } from './RequestSection';
 import {
   approveModel,
   declineModel,
@@ -19,16 +18,6 @@ import {
 } from './api';
 
 const GIB = 1024 ** 3;
-
-const stateText: Record<ModelReview['state'], string> = {
-  waiting: 'Waiting for you',
-  copying: 'Copying the files',
-  approved: 'Copied, turn it on',
-  published: 'Shared',
-  declined: 'Declined',
-  withdrawn: 'Withdrawn',
-  unpublished: 'Taken down',
-};
 
 interface Closing {
   request: ModelReview;
@@ -89,44 +78,52 @@ function NoteDialog({ closing, onClose }: { closing: Closing; onClose: () => voi
   );
 }
 
-function Card({ request }: { request: ModelReview }) {
+function Facts({ request }: { request: ModelReview }) {
+  const facts = [
+    ['From', `${request.repository ?? 'Uploaded'}, ${(request.bytes / GIB).toFixed(1)} GB`],
+    ['GPU memory', `About ${String(request.gpu_gib ?? 0)} GB`],
+    ['Source', request.source],
+    ['Licence', request.licence],
+  ] as const;
+  const tooBig = request.gpu_gib !== null && request.tier_gpu_gib !== null && request.gpu_gib > request.tier_gpu_gib;
   return (
-    <div className="flex max-w-md flex-col gap-1 text-sm">
-      <span className="font-medium text-ink">{`${request.name} (${request.served_name})`}</span>
-      <span className="text-muted">
-        {`${request.repository ?? 'Uploaded'} · ${(request.bytes / GIB).toFixed(1)} GB · needs about ${String(request.gpu_gib ?? 0)} GB of GPU memory`}
-      </span>
-      <span>{`Source: ${request.source}`}</span>
-      <span>{`Licence: ${request.licence}`}</span>
-      <span>{`Why: ${request.reason}`}</span>
-      {request.embedding ? <span>Embedding model: it turns text into vectors for search, not chat.</span> : null}
-      {request.gpu_gib !== null && request.tier_gpu_gib !== null && request.gpu_gib > request.tier_gpu_gib ? (
-        <span className="text-err">{`Too big for the ${request.tier} tier: an engine there has ${String(request.tier_gpu_gib)} GB of GPU memory.`}</span>
+    <div className="flex flex-col gap-3 text-sm">
+      <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+        {facts.map(([name, value]) => (
+          <div key={name} className="min-w-0">
+            <dt className="text-muted">{name}</dt>
+            <dd className="break-words text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {request.embedding ? <p>Embedding model: it turns text into vectors for search, not chat.</p> : null}
+      {tooBig ? (
+        <p className="text-err">{`Too big for the ${request.tier} tier: an engine there has ${String(request.tier_gpu_gib)} GB of GPU memory.`}</p>
       ) : null}
-      {request.problem === null ? null : <span className="text-err">{request.problem}</span>}
+      {request.problem === null ? null : <p className="text-err">{request.problem}</p>}
     </div>
   );
 }
 
 function Actions({
   request,
+  first,
   approving,
   onApprove,
   onClose,
 }: {
   request: ModelReview;
+  first: boolean;
   approving: boolean;
   onApprove: () => void;
   onClose: (kind: Closing['kind']) => void;
 }) {
   const link = servingLink(request);
+  const next = first ? 'primary' : 'secondary';
   return (
-    <div className="flex flex-wrap gap-2">
+    <>
       {request.state === 'waiting' ? (
         <>
-          <Button variant="primary" disabled={approving} aria-label={`Approve ${request.name}`} onClick={onApprove}>
-            Approve
-          </Button>
           <Button
             aria-label={`Decline ${request.name}`}
             onClick={() => {
@@ -135,12 +132,10 @@ function Actions({
           >
             Decline
           </Button>
+          <Button variant={next} disabled={approving} aria-label={`Approve ${request.name}`} onClick={onApprove}>
+            Approve
+          </Button>
         </>
-      ) : null}
-      {request.state === 'approved' && link !== null ? (
-        <ButtonLink variant="primary" to={link}>
-          Turn it on in the cluster console
-        </ButtonLink>
       ) : null}
       {request.state === 'approved' || request.state === 'published' ? (
         <Button
@@ -152,7 +147,12 @@ function Actions({
           Stop sharing
         </Button>
       ) : null}
-    </div>
+      {request.state === 'approved' && link !== null ? (
+        <ButtonLink variant={next} to={link}>
+          Turn it on in the cluster console
+        </ButtonLink>
+      ) : null}
+    </>
   );
 }
 
@@ -172,42 +172,31 @@ export function ModelRequests() {
     },
   });
 
-  if (requests.error instanceof StudioApiError && requests.error.status === 404) {
-    return null;
-  }
-
-  if (notServedHere(requests.error)) {
-    return null;
-  }
   return (
-    <RequestSection
-      id="model-requests"
-      title="Researchers' own models"
-      waiting={requests.data?.length}
-      lead="Researchers ask to share a model they added. Approving copies it to the shared models folder; you then turn it on in the cluster console, where the change is drafted, approved and applied as usual."
-    >
-      <QueryStatus query={requests} loading="Loading the requests" failure="The requests could not be loaded">
-        {(list) =>
-          list.length === 0 ? (
-            <NothingWaiting what="model requests" />
-          ) : (
-            <Table
-              caption="Requests to share researchers' own models"
-              rows={list}
-              rowKey={(request) => request.id}
-              columns={[
-                { header: 'Person', cell: (request) => request.person },
-                { header: 'Model', cell: (request) => <Card request={request} /> },
-                {
-                  header: 'For',
-                  cell: (request) => (request.audience === 'everyone' ? 'Researchers and students' : 'Researchers'),
-                },
-                { header: 'State', cell: (request) => stateText[request.state] },
-                {
-                  header: 'Decision',
-                  cell: (request) => (
+    <>
+      <RequestSection
+        id="model-requests"
+        title="Researchers' own models"
+        query={requests}
+        waiting={requests.data?.filter(needsAdmin).length}
+        lead="Approving copies the model to the shared models folder. You then turn it on in the cluster console."
+      >
+        {(list) => {
+          const next = list.find(needsAdmin);
+          return (
+            <RequestList label="Requests to share researchers' own models">
+              {list.map((request) => (
+                <RequestCard
+                  key={request.id}
+                  person={request.name}
+                  about={`From ${request.person}, served as ${request.served_name}`}
+                  status={<Pill tone={needsAdmin(request) ? 'warn' : 'neutral'}>{modelStateText[request.state]}</Pill>}
+                  ask={request.audience === 'everyone' ? 'For researchers and students' : 'For researchers'}
+                  reason={request.reason}
+                  actions={
                     <Actions
                       request={request}
+                      first={request === next}
                       approving={approve.isPending}
                       onApprove={() => {
                         approve.mutate(request);
@@ -216,13 +205,15 @@ export function ModelRequests() {
                         setClosing({ request, kind });
                       }}
                     />
-                  ),
-                },
-              ]}
-            />
-          )
-        }
-      </QueryStatus>
+                  }
+                >
+                  <Facts request={request} />
+                </RequestCard>
+              ))}
+            </RequestList>
+          );
+        }}
+      </RequestSection>
       {closing === null ? null : (
         <NoteDialog
           closing={closing}
@@ -231,6 +222,6 @@ export function ModelRequests() {
           }}
         />
       )}
-    </RequestSection>
+    </>
   );
 }

@@ -13,6 +13,7 @@ export function NumberField({ label, value, onChange }: NumberFieldProps) {
         <TextInput
           {...control}
           type="number"
+          required
           min={1}
           inputMode="numeric"
           value={Number.isNaN(value) ? '' : String(value)}

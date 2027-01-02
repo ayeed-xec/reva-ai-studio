@@ -10,6 +10,7 @@ export type GradingScore = Schemas['GradingScore'];
 export type MySubmission = Schemas['MySubmission'];
 export type MyAssignment = Schemas['MyAssignment'];
 export type MyResult = Schemas['MyResult'];
+export type GradingHead = Schemas['GradingAssignmentHead'];
 export type GradingAssignment = Schemas['GradingAssignment'];
 export type GradingReview = Schemas['GradingReview'];
 export type GradingFeedback = Schemas['GradingFeedback'];
@@ -58,6 +59,10 @@ export function reviewQuery(assignment: string) {
       answerOf(
         studioApi.GET('/api/grading/assignments/{assignment}/submissions', { params: { path: { assignment } } }),
       ),
+    refetchInterval: (query) =>
+      query.state.data?.submissions.some((submission) => submission.state === 'queued') === true
+        ? WAITING_REFRESH_MS
+        : false,
   });
 }
 
@@ -66,6 +71,7 @@ export function submissionQuery(submission: string) {
     queryKey: [...reviewKey, 'submission', submission],
     queryFn: () =>
       answerOf(studioApi.GET('/api/grading/submissions/{submission}', { params: { path: { submission } } })),
+    refetchInterval: (query) => (query.state.data?.state === 'queued' ? WAITING_REFRESH_MS : false),
   });
 }
 
@@ -95,6 +101,13 @@ export function classNamesQuery(everyBatch: boolean) {
     retry: false,
   });
 }
+
+export const labSlugsQuery = queryOptions({
+  queryKey: [...reviewKey, 'lab-slugs'],
+  queryFn: async () =>
+    new Map((await answerOf(studioApi.GET('/api/labs/labs'))).labs.map((lab) => [lab.id, lab.slug])),
+  retry: false,
+});
 
 export function useGrantExtension(assignment: string) {
   const queryClient = useQueryClient();
@@ -131,6 +144,10 @@ export function useOverrideScore(submission: string) {
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: reviewKey }),
   });
+}
+
+export function batchGradesCsvUrl(batch: string) {
+  return `/api/grading/batches/${batch}/grades.csv`;
 }
 
 export function gradesCsvUrl(assignment: string) {

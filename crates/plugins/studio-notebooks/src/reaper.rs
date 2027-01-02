@@ -6,6 +6,7 @@ use studio_db::DbError;
 use studio_db::jobs::{JobId, NewJob};
 use studio_plugin::{Job, JobHandler, PluginState, UserId};
 use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
 
 use crate::error::NotebookError;
 use crate::hub::hub_name;
@@ -37,15 +38,27 @@ async fn reap(shared: &Shared, state: &PluginState) -> Result<(), NotebookError>
     }
     keep_reaping(pool, next_minute(now)).await?;
     for (user, lab) in open {
-        if shared.seats().holds_active(user, lab, now).await? {
-            continue;
+        if let Err(error) = reap_one(shared, state, (user, lab), now).await {
+            tracing::warn!(%user, %error, "a GPU notebook could not be checked or stopped; it is tried again next minute");
         }
-        let user = UserId::from_uuid(user);
-        if let Some(hub) = shared.hub.as_ref() {
-            hub.stop(&hub_name(user)?).await?;
-        }
-        runtime::stopped(pool, user, now).await?;
     }
+    Ok(())
+}
+
+async fn reap_one(
+    shared: &Shared,
+    state: &PluginState,
+    (user, lab): (Uuid, Uuid),
+    now: OffsetDateTime,
+) -> Result<(), NotebookError> {
+    if shared.seats().holds_active(user, lab, now).await? {
+        return Ok(());
+    }
+    let user = UserId::from_uuid(user);
+    if let Some(hub) = shared.hub.as_ref() {
+        hub.stop(&hub_name(user)?).await?;
+    }
+    runtime::stopped(state.db.pool(), user, now).await?;
     Ok(())
 }
 

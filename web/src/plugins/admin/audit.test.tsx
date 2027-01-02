@@ -36,20 +36,52 @@ describe('audit log', () => {
   it('lists_each_entry_with_who_did_what_and_how_it_ended', async () => {
     renderStudio({ plugins, nav: adminConsoleNav, path });
 
-    const table = await screen.findByRole('table', { name: 'Audit log entries' });
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(6);
-    expect(within(table).getByRole('columnheader', { name: 'What happened' })).toBeInTheDocument();
+    const log = await screen.findByRole('region', { name: 'Audit log entries' });
+    const rows = within(log).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    expect(within(log).getByRole('heading', { name: '1 Dec 2026' })).toBeInTheDocument();
     expect(rows[0]).toHaveTextContent('Priya Nair');
     expect(rows[0]).toHaveTextContent('Changed the studio settings');
     expect(rows[0]).toHaveTextContent('Administration');
-    expect(rows[0]).toHaveTextContent('Refused 403');
-    expect(rows[1]).toHaveTextContent('PUT /api/admin/settings · request request-2');
-    expect(rows[2]).toHaveTextContent('Lakshmi Anand');
-    expect(rows[2]).toHaveTextContent('Done 200');
-    expect(rows[4]).toHaveTextContent('Not signed in');
-    expect(rows[4]).toHaveTextContent('Signed in with a password');
-    expect(rows[4]).toHaveTextContent('Sign-in and studio settings');
+    expect(rows[0]).toHaveTextContent('Refused');
+    expect(rows[0]).toHaveTextContent('Status code403');
+    expect(rows[0]).toHaveTextContent('PUT /api/admin/settings');
+    expect(rows[0]).toHaveTextContent('request-2');
+    expect(rows[1]).toHaveTextContent('Lakshmi Anand');
+    expect(rows[1]).toHaveTextContent('Done');
+    expect(rows[2]).toHaveTextContent('Not signed in');
+    expect(rows[2]).toHaveTextContent('Signed in with a password');
+    expect(rows[2]).toHaveTextContent('Sign-in and studio settings');
+  });
+
+  it('names_planner_entries_and_offers_their_area_as_a_filter', async () => {
+    const [first] = auditEntries;
+    if (first === undefined) {
+      throw new Error('the fixture has no entries');
+    }
+    recordRequests('/api/admin/audit', () =>
+      HttpResponse.json({ entries: [{ ...first, plugin: 'planner' }], next_cursor: null }),
+    );
+    renderStudio({ plugins, nav: adminConsoleNav, path });
+
+    const log = await screen.findByRole('region', { name: 'Audit log entries' });
+    expect(within(log).getByRole('listitem')).toHaveTextContent('Calendar and planner');
+    expect(screen.getByRole('option', { name: 'Calendar and planner' })).toHaveValue('planner');
+  });
+
+  it('keeps_request_details_closed_until_an_entry_is_opened', async () => {
+    const { user } = renderStudio({ plugins, nav: adminConsoleNav, path });
+
+    const log = await screen.findByRole('region', { name: 'Audit log entries' });
+    const details = within(log).getAllByText('request-2')[0];
+    expect(details).not.toBeVisible();
+    const [summary] = within(log).getAllByText('Changed the studio settings');
+    if (summary === undefined) {
+      throw new Error('the fixture has no settings entry');
+    }
+    await user.click(summary);
+
+    expect(details).toBeVisible();
   });
 
   it('sends_the_chosen_person_action_and_dates_with_the_request', async () => {
@@ -61,6 +93,7 @@ describe('audit log', () => {
     const form = await screen.findByRole('form', { name: 'Filter the audit log' });
     await within(form).findByRole('option', { name: 'Lakshmi Anand' });
     await user.selectOptions(within(form).getByRole('combobox', { name: 'Who' }), lakshmi.id);
+    await user.click(within(form).getByText(/^More filters/));
     await user.type(within(form).getByRole('textbox', { name: 'Action' }), 'settings');
     await user.type(within(form).getByLabelText('From'), '2026-12-01');
     await user.type(within(form).getByLabelText('To'), '2026-12-01');
@@ -71,8 +104,8 @@ describe('audit log', () => {
     });
     const sent = searches.at(-1);
     expect(sent?.get('actor')).toBe(lakshmi.id);
-    expect(sent?.get('from')).toBe(new Date('2026-12-01T00:00:00').toISOString());
-    expect(sent?.get('to')).toBe(new Date('2026-12-02T00:00:00').toISOString());
+    expect(sent?.get('from')).toBe(new Date('2026-12-01T00:00:00+05:30').toISOString());
+    expect(sent?.get('to')).toBe(new Date('2026-12-02T00:00:00+05:30').toISOString());
   });
 
   it('narrows_by_area_and_shows_anonymous_refusals_only_when_asked', async () => {
@@ -87,6 +120,10 @@ describe('audit log', () => {
     });
     expect(searches[0]?.has('anonymous_refusals')).toBe(false);
     await user.selectOptions(within(form).getByRole('combobox', { name: 'Area' }), 'labs');
+    expect(
+      within(form).getByText(/Refused calls from people who were not signed in are hidden/),
+    ).toBeVisible();
+    await user.click(within(form).getByText(/^More filters/));
     await user.click(within(form).getByRole('checkbox', { name: 'Show refused calls from people who were not signed in' }));
     await user.click(within(form).getByRole('button', { name: 'Apply filters' }));
 
@@ -106,9 +143,9 @@ describe('audit log', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Show older entries' }));
 
-    const table = screen.getByRole('table', { name: 'Audit log entries' });
+    const log = screen.getByRole('region', { name: 'Audit log entries' });
     await vi.waitFor(() => {
-      expect(within(table).getAllByRole('row').slice(1)).toHaveLength(6);
+      expect(within(log).getAllByRole('listitem')).toHaveLength(3);
     });
     expect(searches.at(-1)?.get('cursor')).toBe('older-than-request-1');
     expect(screen.queryByRole('button', { name: 'Show older entries' })).not.toBeInTheDocument();
@@ -122,7 +159,7 @@ describe('audit log', () => {
     );
     const { user } = renderStudio({ plugins, nav: adminConsoleNav, path: `${path}?action=settings&actor=${lakshmi.id}` });
 
-    await screen.findByRole('table', { name: 'Audit log entries' });
+    await screen.findByRole('region', { name: 'Audit log entries' });
     await user.click(screen.getByRole('button', { name: 'Export CSV' }));
 
     expect(await screen.findByText('Saved audit-log.csv with the entries that match the filters.')).toBeInTheDocument();

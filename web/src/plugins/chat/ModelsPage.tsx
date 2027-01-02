@@ -1,13 +1,60 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
+import { ButtonLink } from '../../ui/Button';
+import { Icon } from '../../ui/Icon';
 import { PageHead } from '../../ui/PageHead';
+import { Pill } from '../../ui/Pill';
 import { UpdatedAgo } from '../../ui/UpdatedAgo';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
-import { classModelsQuery } from './api';
+import { classModelsQuery, type ChatModel } from './api';
 import { modelName, tierName } from './modelName';
 import { useAudience } from '../../shell/audience';
+
+interface Listed extends ChatModel {
+  use: string;
+}
+
+function ModelCards({ list }: { list: readonly Listed[] }) {
+  return (
+    <ul aria-label="Models for classes" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+      {list.map((model) => {
+        const talks = model.use === 'Chat';
+        return (
+          <li key={model.id} className="flex flex-col gap-8 rounded-panel bg-bg p-7 shadow-cell">
+            <div className="flex items-start justify-between gap-4">
+              <span className="flex size-12 items-center justify-center rounded-pill bg-side text-ink">
+                <Icon name={talks ? 'chat' : 'dataset'} size={22} />
+              </span>
+              <Pill>{model.use}</Pill>
+            </div>
+            <div className="flex flex-1 flex-col gap-1.5">
+              <h2 className="text-xl font-medium tracking-tight text-ink">{modelName(model.id)}</h2>
+              <p className="text-base text-muted">
+                {talks
+                  ? 'Answers questions and explains your code.'
+                  : 'Turns text into numbers, so your code can compare meanings.'}
+              </p>
+              <p className="mt-1 font-mono text-xs break-all text-muted">{model.id}</p>
+            </div>
+            {talks ? (
+              <div>
+                <ButtonLink
+                  variant="primary"
+                  to={`/chat?model=${encodeURIComponent(model.id)}`}
+                  aria-label={`Chat with ${modelName(model.id)}`}
+                >
+                  Chat
+                </ButtonLink>
+              </div>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export default function ModelsPage() {
   const models = useQuery(classModelsQuery);
@@ -47,8 +94,8 @@ export default function ModelsPage() {
           ) : (
             <>
               {down}
-              <Table
-              caption={audience === 'student' ? 'Models for classes' : 'Models you can use'}
+              {audience === 'student' ? <ModelCards list={list} /> : <Table
+              caption="Models you can use"
               rows={list}
               rowKey={(model) => model.id}
               columns={[
@@ -67,7 +114,7 @@ export default function ModelsPage() {
                 { header: 'Used for', cell: (model) => model.use },
                 { header: 'Tier', cell: (model) => tierName[model.tier] },
               ]}
-              />
+              />}
             </>
           );
         }}

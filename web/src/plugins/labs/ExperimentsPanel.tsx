@@ -8,6 +8,7 @@ import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
+import { FileInput } from './FileInput';
 import type { LabDetail, LabVersion } from './api';
 import {
   addExperiment,
@@ -246,7 +247,7 @@ function DraftReview({ target, experiment }: { target: Target; experiment: LabEx
     onSuccess: refresh,
   });
   return (
-    <section aria-label={`AI draft for ${experiment.title}`} className="flex flex-col gap-2 rounded-box border border-line p-3">
+    <section aria-label={`AI draft for ${experiment.title}`} className="flex flex-col gap-2 rounded-box bg-side p-4">
       <QueryStatus query={draft} loading="Loading the AI draft" failure="The AI draft could not be loaded">
         {(loaded) => (
           <>
@@ -307,18 +308,19 @@ function PrivateFiles({ target, experiment }: { target: Target; experiment: LabE
       if (file !== undefined) {
         upload.mutate({ kind, file });
       }
+      event.target.value = '';
     };
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-3 text-sm">
-        <label className="flex items-center gap-2">
+      <div className="grid items-end gap-4 text-sm lg:grid-cols-[1fr_1fr_auto]">
+        <label className="flex min-w-0 flex-col gap-2 text-ink">
           {`Solution for ${experiment.title}`}
-          <input type="file" accept=".ipynb,.py" onChange={chosen('solution')} />
+          <FileInput accept=".ipynb,.py" onChange={chosen('solution')} />
         </label>
-        <label className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-col gap-2 text-ink">
           {`Checks for ${experiment.title}`}
-          <input type="file" accept=".py" onChange={chosen('checks')} />
+          <FileInput accept=".py" onChange={chosen('checks')} />
         </label>
         <Button
           disabled={draft.isPending}
@@ -394,11 +396,19 @@ function ExperimentTable({ target, list, editable }: { target: Target; list: Lab
           rows={list.experiments}
           rowKey={(experiment) => experiment.id}
           columns={[
-            { header: '#', numeric: true, cell: (experiment) => experiment.position + 1 },
-            { header: 'Experiment', cell: (experiment) => experiment.title },
-            { header: 'Runs on', cell: (experiment) => deviceLabels[experiment.device] },
-            { header: 'Minutes', numeric: true, cell: (experiment) => experiment.minutes },
-            { header: 'Marks', numeric: true, cell: (experiment) => experiment.marks },
+            {
+              header: 'Experiment',
+              cell: (experiment) => (
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-medium text-ink">{`${String(experiment.position + 1)}. ${experiment.title}`}</span>
+                  <span className="flex flex-wrap gap-x-3 text-muted">
+                    <span>{deviceLabels[experiment.device]}</span>
+                    <span>{`${String(experiment.minutes)} minutes`}</span>
+                    <span>{`${String(experiment.marks)} marks`}</span>
+                  </span>
+                </div>
+              ),
+            },
             { header: 'AI help', cell: (experiment) => aiHelpLabels[experiment.ai_help] },
             {
               header: 'Solution and checks',
@@ -411,17 +421,18 @@ function ExperimentTable({ target, list, editable }: { target: Target; list: Lab
                   <Pill tone="warn">Missing</Pill>
                 ),
             },
-            { header: 'Trial measurement', cell: measuredText },
             {
-              header: 'Seats',
-              cell: (experiment) =>
-                experiment.planning === null ? (
-                  '—'
-                ) : experiment.planning.memory_too_high ? (
-                  <Pill tone="err">Memory too high</Pill>
-                ) : (
-                  String(experiment.planning.seats)
-                ),
+              header: 'Trial measurement',
+              cell: (experiment) => (
+                <div className="flex flex-col items-start gap-1">
+                  <span>{measuredText(experiment)}</span>
+                  {experiment.planning === null ? null : experiment.planning.memory_too_high ? (
+                    <Pill tone="err">Memory too high</Pill>
+                  ) : (
+                    <span className="text-muted">{`${String(experiment.planning.seats)} seats`}</span>
+                  )}
+                </div>
+              ),
             },
             ...(editable
               ? [
@@ -430,18 +441,22 @@ function ExperimentTable({ target, list, editable }: { target: Target; list: Lab
                     cell: (experiment: LabExperiment) => (
                       <span className="flex gap-2">
                         <Button
+                          size="sm"
+                          aria-label={`Edit ${experiment.title}`}
                           onClick={() => {
                             setEditing(experiment);
                           }}
                         >
-                          {`Edit ${experiment.title}`}
+                          Edit
                         </Button>
                         <Button
+                          size="sm"
+                          aria-label={`Remove ${experiment.title}`}
                           onClick={() => {
                             remove.mutate(experiment.id);
                           }}
                         >
-                          {`Remove ${experiment.title}`}
+                          Remove
                         </Button>
                       </span>
                     ),
@@ -457,7 +472,6 @@ function ExperimentTable({ target, list, editable }: { target: Target; list: Lab
       {editable && editing === null ? (
         <div>
           <Button
-            variant="primary"
             onClick={() => {
               setEditing('new');
             }}
@@ -489,7 +503,7 @@ function Correction({ target, list }: { target: Target; list: LabExperimentList 
     onSuccess: refresh,
   });
   return (
-    <section aria-label="Publish as a correction" className="flex flex-col gap-2 border-t border-line pt-3">
+    <div className="flex flex-col gap-4">
       <p className="text-sm text-muted">
         Publish this version as a correction of the published one. Batches move to it, students keep their work and see
         what changed.
@@ -528,9 +542,8 @@ function Correction({ target, list }: { target: Target; list: LabExperimentList 
           <ButtonLink to={timetablePath}>Timetable and booking</ButtonLink>
         </div>
       )}
-      <div>
+      <div className="flex justify-end">
         <Button
-          variant="primary"
           disabled={correct.isPending}
           onClick={() => {
             correct.mutate();
@@ -539,7 +552,18 @@ function Correction({ target, list }: { target: Target; list: LabExperimentList 
           Publish as a correction
         </Button>
       </div>
-    </section>
+    </div>
+  );
+}
+
+export function CorrectionPanel({ lab, version }: Target) {
+  const list = useQuery(experimentsQuery(lab, version));
+  return (
+    <Panel title="Publish as a correction">
+      <QueryStatus query={list} loading="Loading the experiments" failure="The experiments could not be loaded">
+        {(loaded) => <Correction target={{ lab, version }} list={loaded} />}
+      </QueryStatus>
+    </Panel>
   );
 }
 
@@ -558,7 +582,9 @@ function CopyLab({ target }: { target: Target }) {
     copy.mutate();
   }
   return (
-    <form aria-label="Copy this lab" onSubmit={submit} className="flex flex-col gap-2 border-t border-line pt-3">
+    <details>
+      <summary className="cursor-pointer text-sm font-medium text-ink">Copy this lab</summary>
+    <form aria-label="Copy this lab" onSubmit={submit} className="mt-3 flex flex-col gap-4">
       <p className="text-sm text-muted">Start a new lab from this version, with its files, experiments, solutions and checks.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="New code">
@@ -597,6 +623,7 @@ function CopyLab({ target }: { target: Target }) {
         </Button>
       </div>
     </form>
+    </details>
   );
 }
 
@@ -612,16 +639,14 @@ export function ExperimentsPanel({
   const target = { lab: lab.id, version: version.number };
   const list = useQuery(experimentsQuery(lab.id, version.number));
   const draft = version.published_at === null;
-  const corrects = draft && lab.versions.some((other) => other.number < version.number && other.published_at !== null);
   return (
     <Panel title={`Experiments of version ${String(version.number)}`}>
       <QueryStatus query={list} loading="Loading the experiments" failure="The experiments could not be loaded">
         {(loaded) => (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-6">
             <ExperimentTable target={target} list={loaded} editable={canEdit && draft} />
-            <Readiness list={loaded} />
+            {loaded.experiments.length === 0 && loaded.readiness.warnings.length === 0 ? null : <Readiness list={loaded} />}
             {loaded.changes === null ? null : <ChangeSummary notice={loaded.changes} />}
-            {canEdit && corrects ? <Correction target={target} list={loaded} /> : null}
             <CopyLab target={target} />
           </div>
         )}

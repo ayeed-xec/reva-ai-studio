@@ -1,8 +1,11 @@
 use std::fmt::Display;
 use std::future::Future;
 use std::num::NonZeroU32;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
+use std::time::Duration;
 
+use futures::FutureExt;
 use futures::future::BoxFuture;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -13,6 +16,8 @@ use studio_db::{Db, DbError, store};
 use crate::{Clock, PluginState};
 
 const MAX_KEY_LENGTH: usize = 200;
+const FAULT: &str = "the job stopped because of a programming fault; the server log names it";
+const DEFAULT_TIME_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 type Run =
     Arc<dyn Fn(Value, PluginState) -> BoxFuture<'static, Result<(), JobFailure>> + Send + Sync>;
@@ -159,7 +164,11 @@ impl JobFailure {
 pub struct JobHandler {
     kind: &'static str,
     run: Run,
+    give_up: Option<Run>,
     while_off: bool,
+    at_once: NonZeroU32,
+    time_limit: Duration,
+    every_minute: bool,
 }
 
 impl JobHandler {
@@ -171,25 +180,77 @@ impl JobHandler {
         Fut: Future<Output = Result<(), E>> + Send + 'static,
         E: Display,
     {
-        let handler = Arc::new(handler);
-        let run: Run = Arc::new(move |payload, state| {
-            let handler = Arc::clone(&handler);
-            Box::pin(async move {
-                let job = serde_json::from_value::<J>(payload).map_err(|error| {
-                    JobFailure::new(format!(
-                        "the stored payload does not match job {}: {error}",
-                        J::KIND
-                    ))
-                })?;
-                handler(job, state)
-                    .await
-                    .map_err(|error| JobFailure::new(error.to_string()))
-            })
-        });
         Self {
             kind: J::KIND,
-            run,
+            run: decoded(handler),
+            give_up: None,
             while_off: false,
+            at_once: NonZeroU32::MIN,
+            time_limit: DEFAULT_TIME_LIMIT,
+            every_minute: false,
+        }
+    }
+
+    /// Runs `handler` once the job has used its last attempt, so that whatever waits for the
+    /// job can be told it will not finish. An `Err` is tried again later.
+    #[must_use]
+    pub fn on_last_failure<J, F, Fut, E>(mut self, handler: F) -> Self
+    where
+        J: Job,
+        F: Fn(J, PluginState) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), E>> + Send + 'static,
+        E: Display,
+    {
+        self.give_up = Some(decoded(handler));
+        self
+    }
+
+    /// Lets up to `at_once` jobs of this kind run at the same time. One by default.
+    #[must_use]
+    pub fn at_most(mut self, at_once: NonZeroU32) -> Self {
+        self.at_once = at_once;
+        self
+    }
+
+    /// Stops an attempt after `limit`. Five minutes by default.
+    #[must_use]
+    pub fn within(mut self, limit: Duration) -> Self {
+        self.time_limit = limit;
+        self
+    }
+
+    /// Has the job runner queue this kind once a minute, with the payload `{}`, unless an
+    /// earlier job of the kind is still unfinished.
+    #[must_use]
+    pub fn every_minute(mut self) -> Self {
+        self.every_minute = true;
+        self
+    }
+
+    /// Whether the job runner queues this kind once a minute.
+    pub fn runs_every_minute(&self) -> bool {
+        self.every_minute
+    }
+
+    /// How many jobs of this kind may run at the same time.
+    pub fn at_once(&self) -> NonZeroU32 {
+        self.at_once
+    }
+
+    /// How long one attempt may take.
+    pub fn time_limit(&self) -> Duration {
+        self.time_limit
+    }
+
+    /// Tells the job's owner that it will not be tried again.
+    pub fn give_up(
+        &self,
+        payload: Value,
+        state: PluginState,
+    ) -> BoxFuture<'static, Result<(), JobFailure>> {
+        match &self.give_up {
+            Some(give_up) => give_up(payload, state),
+            None => Box::pin(std::future::ready(Ok(()))),
         }
     }
 
@@ -216,6 +277,35 @@ impl JobHandler {
     ) -> BoxFuture<'static, Result<(), JobFailure>> {
         (self.run)(payload, state)
     }
+}
+
+fn decoded<J, F, Fut, E>(handler: F) -> Run
+where
+    J: Job,
+    F: Fn(J, PluginState) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<(), E>> + Send + 'static,
+    E: Display,
+{
+    let handler = Arc::new(handler);
+    Arc::new(move |payload, state| {
+        let handler = Arc::clone(&handler);
+        let work = async move {
+            let job = serde_json::from_value::<J>(payload).map_err(|error| {
+                JobFailure::new(format!(
+                    "the stored payload does not match job {}: {error}",
+                    J::KIND
+                ))
+            })?;
+            handler(job, state)
+                .await
+                .map_err(|error| JobFailure::new(error.to_string()))
+        };
+        Box::pin(
+            AssertUnwindSafe(work)
+                .catch_unwind()
+                .map(|finished| finished.unwrap_or_else(|_| Err(JobFailure::new(FAULT)))),
+        )
+    })
 }
 
 /// The durable job queue, backed by Postgres.

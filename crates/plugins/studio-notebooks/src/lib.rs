@@ -24,11 +24,12 @@ use axum::handler::Handler;
 use axum::routing::{get, on, post};
 use studio_plugin::events::{AccountDisabled, NotebookSubmitted};
 use studio_plugin::{
-    Clock, JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes, Subscription,
+    Caller, Clock, JobHandler, NavEntry, Permission, Plugin, PluginState, PolicyField, Routes,
+    Scope, Subscription,
 };
 use studio_ports::blobs::BlobStore;
 use studio_ports::datasets::DatasetLibrary;
-use studio_ports::roster::Roster;
+use studio_ports::roster::{PersonId, Roster};
 use studio_ports::seats::{NoSeats, Seats};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -49,6 +50,7 @@ use crate::hub::Hub;
 use crate::lite::{file_names, is_notebook};
 
 pub const OPEN: Permission = Permission::new("notebooks.open");
+const LEARN: Permission = Permission::new("labs.open");
 pub const VIEW_STUDENT_VERSIONS: Permission = Permission::new("notebooks.view_student_versions");
 
 pub const PERMISSIONS: &[Permission] = &[OPEN, VIEW_STUDENT_VERSIONS];
@@ -83,6 +85,47 @@ impl Shared {
             .open_lab(lab, now)
             .await?
             .ok_or(NotebookError::LabNotFound)
+    }
+
+    async fn notebook_of(
+        &self,
+        person: Uuid,
+        lab: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<LabNotebook, NotebookError> {
+        let batches: Vec<Uuid> = self
+            .roster
+            .batches_of(PersonId::from_uuid(person))
+            .await?
+            .iter()
+            .map(|batch| batch.as_uuid())
+            .collect();
+        self.shelf
+            .open_lab_for(lab, &batches, now)
+            .await?
+            .ok_or(NotebookError::LabNotFound)
+    }
+
+    async fn notebook_for(
+        &self,
+        caller: &Caller,
+        lab: Uuid,
+        now: OffsetDateTime,
+    ) -> Result<LabNotebook, NotebookError> {
+        if caller.holds(LEARN) {
+            let taking = self.shelf.batches_taking(lab).await?;
+            let person = PersonId::from_uuid(caller.user().as_uuid());
+            let theirs = self.roster.batches_of(person).await?;
+            if !taking.is_empty()
+                && !theirs.iter().any(|batch| taking.contains(&batch.as_uuid()))
+                && !taking
+                    .iter()
+                    .any(|&batch| caller.holds_on(VIEW_STUDENT_VERSIONS, Scope::Batch(batch)))
+            {
+                return Err(NotebookError::LabNotFound);
+            }
+        }
+        self.notebook_of(caller.user().as_uuid(), lab, now).await
     }
 
     fn server_for(&self, notebook: &LabNotebook) -> Option<&Hub> {

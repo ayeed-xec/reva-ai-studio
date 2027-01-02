@@ -16,7 +16,7 @@ interface PillProps {
 export function Pill({ tone = 'neutral', children }: PillProps) {
   return (
     <span
-      className={`inline-flex h-5 items-center whitespace-nowrap rounded-pill px-2 text-xs font-semibold ${tones[tone]}`}
+      className={`inline-flex h-6 items-center whitespace-nowrap rounded-pill px-2.5 text-xs font-medium ${tones[tone]}`}
     >
       {children}
     </span>

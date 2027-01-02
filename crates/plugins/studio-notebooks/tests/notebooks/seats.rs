@@ -18,6 +18,7 @@ use crate::support::{BATCH, CHOICE, Failure, Studio, TestResult, studio_seated};
 struct Seat {
     view: SeatView,
     gave_back: bool,
+    unreadable: Option<Uuid>,
     events: Vec<(Uuid, SeatEvent)>,
 }
 
@@ -36,7 +37,15 @@ impl Seats for FakeSeats {
         Ok(self.with(|seat| seat.view.clone()))
     }
 
-    async fn holds_active(&self, _: Uuid, _: Uuid, _: OffsetDateTime) -> Result<bool, SeatsError> {
+    async fn holds_active(
+        &self,
+        person: Uuid,
+        _: Uuid,
+        _: OffsetDateTime,
+    ) -> Result<bool, SeatsError> {
+        if self.with(|seat| seat.unreadable == Some(person)) {
+            return Err(SeatsError("the seat row is broken".to_owned()));
+        }
         Ok(self.with(|seat| {
             seat.view
                 .turn
@@ -452,5 +461,37 @@ async fn a_two_slot_turn_starts_the_gpu_with_both_slots() -> TestResult {
         .running_spec(&studio.hub_user()?)
         .ok_or("no server")?;
     assert_eq!(spec.gpu_gb, Some(12));
+    Ok(())
+}
+
+#[tokio::test]
+async fn one_student_whose_seat_cannot_be_read_does_not_keep_the_others_on_a_gpu() -> TestResult {
+    let (studio, seats) = seated(active(), None).await?;
+    on_gpu(&studio).await?;
+    seats.with(|seat| {
+        seat.view.turn = None;
+        seat.unreadable = Some(Uuid::nil());
+    });
+    let pool = studio.database.db().pool();
+    sqlx::query("INSERT INTO users (id, display_name) VALUES ($1, 'Broken row')")
+        .bind(Uuid::nil())
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "INSERT INTO notebooks_gpu_sessions
+         SELECT (jsonb_populate_record(s, jsonb_build_object(
+                    'id', gen_random_uuid(), 'user_id', $1::uuid,
+                    'started_at', s.started_at - interval '1 hour'))).*
+         FROM notebooks_gpu_sessions s",
+    )
+    .bind(Uuid::nil())
+    .execute(pool)
+    .await?;
+    assert_eq!(open_gpu(&studio).await?, 2);
+
+    reap(&studio).await?;
+
+    assert_eq!(open_gpu(&studio).await?, 1);
+    assert!(studio.hub.running_spec(&studio.hub_user()?).is_none());
     Ok(())
 }

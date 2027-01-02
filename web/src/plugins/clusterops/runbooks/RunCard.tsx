@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '../../../ui/Button';
 import { Pill } from '../../../ui/Pill';
+import { Row } from '../Rows';
 import { finishStep, runbooksQuery, type ClusterRun } from '../api';
 
-export function RunCard({ run }: { run: ClusterRun }) {
+export function RunCard({ run, first }: { run: ClusterRun; first: boolean }) {
   const queryClient = useQueryClient();
   const step = useMutation({
     mutationFn: () => finishStep(run.id),
@@ -11,26 +12,32 @@ export function RunCard({ run }: { run: ClusterRun }) {
       await queryClient.invalidateQueries({ queryKey: runbooksQuery.queryKey });
     },
   });
-  const finished = run.next_step === null;
+  const { next_step: next } = run;
   return (
-    <li aria-label={`${run.title}: ${run.subject}`} className="flex flex-col gap-2 rounded-box border border-line p-3 text-sm">
-      <span className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold text-ink">{run.title}</span>
-        <span>{run.subject}</span>
-        {finished ? (
+    <Row
+      label={`${run.title}: ${run.subject}`}
+      title={
+        <>
+          {run.title} <span className="font-normal text-muted">for {run.subject}</span>
+        </>
+      }
+      note={
+        <>
+          {next === null ? null : <span className="block text-text">{`Next: ${next}`}</span>}
+          {`Started by ${run.started_by.display_name ?? 'unknown'}: ${run.reason}. Last step marked by ${run.last_by.display_name ?? 'unknown'}.`}
+        </>
+      }
+      status={
+        next === null ? (
           <Pill tone="ok">Finished</Pill>
         ) : (
           <Pill tone="info">{`Step ${String(run.steps_done + 1)} of ${String(run.step_count)}`}</Pill>
-        )}
-      </span>
-      <span className="text-muted">
-        {`Started by ${run.started_by.display_name ?? 'unknown'}: ${run.reason}. Last step marked by ${run.last_by.display_name ?? 'unknown'}.`}
-      </span>
-      {run.next_step === null ? null : (
-        <span className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-ink">{`Next: ${run.next_step}`}</span>
+        )
+      }
+      actions={
+        next === null ? undefined : (
           <Button
-            variant="primary"
+            variant={first ? 'primary' : 'secondary'}
             disabled={step.isPending}
             onClick={() => {
               step.mutate();
@@ -38,13 +45,14 @@ export function RunCard({ run }: { run: ClusterRun }) {
           >
             Mark this step done
           </Button>
-        </span>
-      )}
+        )
+      }
+    >
       {step.error === null ? null : (
-        <span role="alert" className="font-medium text-err">
+        <p role="alert" className="text-sm font-medium text-err">
           {step.error.message}
-        </span>
+        </p>
       )}
-    </li>
+    </Row>
   );
 }

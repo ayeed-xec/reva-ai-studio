@@ -1,4 +1,4 @@
-import { Button } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
@@ -20,7 +20,7 @@ const poolLabels: Record<HeldBooking['pool'], string> = {
 };
 
 function when(booking: HeldBooking): string {
-  return booking.starts_at === null || booking.ends_at === null ? '—' : span(booking.starts_at, booking.ends_at);
+  return booking.starts_at === null || booking.ends_at === null ? 'No time yet' : span(booking.starts_at, booking.ends_at);
 }
 
 function DriftReport({ drift, checkedAt }: { drift: readonly Drift[]; checkedAt: string | null }) {
@@ -31,9 +31,9 @@ function DriftReport({ drift, checkedAt }: { drift: readonly Drift[]; checkedAt:
     return <p className="text-sm text-muted">Everything running on the GPU shares has a booking.</p>;
   }
   return (
-    <ul className="flex flex-col divide-y divide-line">
+    <ul className="flex flex-col divide-y divide-line/70">
       {drift.map((entry) => (
-        <li key={`${entry.kind}:${entry.detail}`} className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
+        <li key={`${entry.kind}:${entry.detail}`} className="flex flex-col gap-1 py-3.5 first:pt-0 last:pb-0">
           <div className="flex items-center gap-2">
             <Pill tone={entry.kind === 'unadvertised_slices' ? 'err' : 'warn'}>{driftLabels[entry.kind]}</Pill>
             <span className="text-xs text-muted">{`First seen ${clockTime(entry.first_seen_at)}`}</span>
@@ -47,14 +47,14 @@ function DriftReport({ drift, checkedAt }: { drift: readonly Drift[]; checkedAt:
 
 function UnreadNamespaces({ unread }: { unread: readonly UnreadNamespace[] }) {
   return (
-    <Panel title="Namespaces the check could not read">
-      <p className="mb-2 text-sm text-text">
-        GPUs used by programs in these namespaces are not counted, so unbooked use there may be missed.
-      </p>
-      <ul className="flex flex-col divide-y divide-line">
+    <Panel
+      title="Namespaces the check could not read"
+      description="GPUs used by programs in these namespaces are not counted, so unbooked use there may be missed."
+    >
+      <ul className="flex flex-col divide-y divide-line/70">
         {unread.map((entry) => (
-          <li key={entry.namespace} className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
-            <span className="text-sm font-semibold text-ink">{entry.namespace}</span>
+          <li key={entry.namespace} className="flex flex-col gap-1 py-3.5 first:pt-0 last:pb-0">
+            <span className="text-sm font-medium text-ink">{entry.namespace}</span>
             <span className="text-sm text-muted">{entry.reason}</span>
           </li>
         ))}
@@ -82,17 +82,17 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
   const bookable = allocation.slices.filter((slice) => slice.bookable).length;
   const inUse = allocation.slices.filter((slice) => slice.holding?.state === 'active').length;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-8">
       <KpiRow>
         <Kpi
           label="Bookable GPU shares in use"
-          value={`${String(inUse)} / ${String(bookable)}`}
+          value={`${String(inUse)} of ${String(bookable)}`}
           progress={bookable === 0 ? undefined : { value: inUse, max: bookable }}
         />
-        <Kpi label="Waiting on standby" value={String(allocation.standby.length)} />
+        <Kpi label="On the waiting list" value={String(allocation.standby.length)} />
         <Kpi
           label="Unbooked use found"
-          value={allocation.last_reconciled_at === null ? '—' : String(allocation.drift.length)}
+          value={allocation.last_reconciled_at === null ? 'Unknown' : String(allocation.drift.length)}
           {...(allocation.last_reconciled_at === null
             ? {}
             : { detail: `Last compared ${clockTime(allocation.last_reconciled_at)}` })}
@@ -107,44 +107,48 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
       />
       <Panel title="Bookings today" flush>
         {allocation.bookings.length === 0 ? (
-          <p className="p-4 text-sm text-muted">Nobody has booked a GPU share today.</p>
+          <p className="px-6 pb-4 text-sm text-muted">Nobody has booked a GPU share today.</p>
         ) : (
           <Table
             caption="Bookings today"
             rows={allocation.bookings}
             rowKey={(booking) => booking.id}
             columns={[
-              { header: 'Who', cell: (booking) => booking.holder_name },
-              { header: 'GPU share', cell: (booking) => booking.slice_id ?? '—' },
+              { header: 'Who', cell: (booking) => <span className="font-medium text-ink">{booking.holder_name}</span> },
+              { header: 'GPU share', cell: (booking) => booking.slice_id ?? 'Not assigned' },
               { header: 'When', cell: when },
               { header: 'Status', cell: (booking) => <Pill>{stateLabels[booking.state]}</Pill> },
               {
                 header: 'Action',
                 cell: (booking) =>
                   booking.state === 'confirmed' || booking.state === 'active' ? (
-                    <Button
+                    <ConfirmButton
+                      size="sm"
+                      title={`Release this booking for ${booking.holder_name}?`}
+                      detail="A running session stops now, and the GPU share becomes free for others."
+                      confirm="Release it"
+                      danger
                       aria-label={`Release ${booking.slice_id ?? 'the GPU share'} for ${booking.holder_name}`}
                       disabled={busy}
-                      onClick={() => {
+                      onConfirm={() => {
                         onRelease(booking.id);
                       }}
                     >
                       Release
-                    </Button>
+                    </ConfirmButton>
                   ) : null,
               },
             ]}
           />
         )}
       </Panel>
-      <LendingPanel lending={allocation.lending} loans={allocation.loans} busy={busy} onSwitch={onLend} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Standby queue" flush>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Panel title="Waiting list" flush>
           {allocation.standby.length === 0 ? (
-            <p className="p-4 text-sm text-muted">Nobody is waiting for a released slot.</p>
+            <p className="px-6 pb-4 text-sm text-muted">Nobody is waiting for a GPU time.</p>
           ) : (
             <Table
-              caption="Standby queue"
+              caption="Waiting list"
               rows={allocation.standby}
               rowKey={(booking) => booking.id}
               columns={[
@@ -159,6 +163,7 @@ export function AllocationView({ allocation, busy, onRelease, onLend }: Allocati
           <DriftReport drift={allocation.drift} checkedAt={allocation.last_reconciled_at} />
         </Panel>
       </div>
+      <LendingPanel lending={allocation.lending} loans={allocation.loans} busy={busy} onSwitch={onLend} />
     </div>
   );
 }

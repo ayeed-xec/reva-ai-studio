@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
 import { chatModelsQuery } from './api';
 import { Conversation } from './Conversation';
@@ -17,7 +16,7 @@ function subtitleOf(model: string | undefined, student: boolean) {
       : `Ask the class model (${name}) anything about your course.`;
   }
   const who = model === undefined ? 'the model' : answeredBy(model, false);
-  return `Ask ${who} anything about your teaching or research. It can be wrong, so check important answers.`;
+  return `Ask ${who} anything about your teaching or research.`;
 }
 
 export default function ChatPage() {
@@ -35,7 +34,7 @@ export default function ChatPage() {
     preferred?.id;
   return (
     <>
-      <PageHead title="AI chat" subtitle={subtitleOf(model, student)} />
+      <h1 className="sr-only">AI chat</h1>
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {(loaded) =>
           loaded.length === 0 || model === undefined ? (
@@ -44,7 +43,7 @@ export default function ChatPage() {
               detail="Try again later, or tell the AI Lab administrators."
             />
           ) : (
-            <Conversation models={loaded} model={model} onModel={setChosen} student={student} />
+            <Conversation models={loaded} model={model} onModel={setChosen} student={student} intro={subtitleOf(model, student)} />
           )
         }
       </QueryStatus>

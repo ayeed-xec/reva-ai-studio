@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../ui/Button';
+import { ConfirmButton, ConfirmDialog } from '../../ui/Dialog';
 import { Field, Select, TextArea, TextInput } from '../../ui/Field';
 import { Panel } from '../../ui/Panel';
 import { useToasts } from '../../ui/toasts';
@@ -20,16 +21,13 @@ interface RoleFormProps {
   editing: AccessRole | null;
   roles: readonly AccessRole[];
   catalogue: readonly AccessCataloguePermission[];
+  onTouched: () => void;
   onDone: () => void;
 }
 
 const blank = 'blank';
 
-function holders(count: number) {
-  return count === 1 ? '1 person holds' : `${String(count)} people hold`;
-}
-
-export function RoleForm({ editing, roles, catalogue, onDone }: RoleFormProps) {
+export function RoleForm({ editing, roles, catalogue, onTouched, onDone }: RoleFormProps) {
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const [name, setName] = useState(editing?.name ?? '');
@@ -37,6 +35,7 @@ export function RoleForm({ editing, roles, catalogue, onDone }: RoleFormProps) {
   const [scope, setScope] = useState<AccessRoleScope>(editing?.scope ?? 'global');
   const [template, setTemplate] = useState(blank);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set(editing?.permissions ?? []));
+  const [asking, setAsking] = useState(false);
   const scopable = new Set(catalogue.filter((permission) => permission.scopable).map((permission) => permission.key));
   const limited = scope !== 'global';
 
@@ -80,7 +79,7 @@ export function RoleForm({ editing, roles, catalogue, onDone }: RoleFormProps) {
       show(
         editing === null
           ? `Created ${role.name}. Give it to someone from the People tab.`
-          : `Saved. ${holders(role.holders)} this role. Their access changes on their next click.`,
+          : `Saved ${role.name}. Access changes for everyone who holds it on their next click.`,
         'ok',
       );
       onDone();
@@ -98,15 +97,19 @@ export function RoleForm({ editing, roles, catalogue, onDone }: RoleFormProps) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save.mutate();
+    if (editing !== null && editing.holders > 0) {
+      setAsking(true);
+    } else {
+      save.mutate();
+    }
   }
 
   const failure = save.error ?? remove.error;
   const title = editing === null ? 'New role' : `Edit ${editing.name}`;
   return (
     <Panel title={title}>
-      <form aria-label={title} onSubmit={submit} className="flex flex-col gap-4">
-        <div className="grid gap-3 md:grid-cols-2">
+      <form aria-label={title} onSubmit={submit} onChange={onTouched} className="flex flex-col gap-8">
+        <div className="grid items-start gap-x-6 gap-y-5 md:grid-cols-2">
           <Field label="Role name">
             {(control) => (
               <TextInput
@@ -116,18 +119,6 @@ export function RoleForm({ editing, roles, catalogue, onDone }: RoleFormProps) {
                 value={name}
                 onChange={(event) => {
                   setName(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-          <Field label="What is it for?" hint="One line that other administrators will read.">
-            {(control) => (
-              <TextArea
-                {...control}
-                rows={2}
-                value={description}
-                onChange={(event) => {
-                  setDescription(event.target.value);
                 }}
               />
             )}
@@ -163,6 +154,18 @@ export function RoleForm({ editing, roles, catalogue, onDone }: RoleFormProps) {
               </Field>
             </>
           ) : null}
+          <Field label="What is it for?" hint="One line that other administrators will read.">
+            {(control) => (
+              <TextArea
+                {...control}
+                rows={2}
+                value={description}
+                onChange={(event) => {
+                  setDescription(event.target.value);
+                }}
+              />
+            )}
+          </Field>
         </div>
         <PermissionPicker catalogue={catalogue} chosen={chosen} limitedToOnePlace={limited} onToggle={toggle} />
         {failure === null ? null : (
@@ -170,23 +173,43 @@ export function RoleForm({ editing, roles, catalogue, onDone }: RoleFormProps) {
             {failure.message}
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {editing === null ? null : (
+            <div className="mr-auto">
+              <ConfirmButton
+                title={`Delete ${editing.name}?`}
+                detail="The role is deleted for good. This cannot be undone."
+                confirm="Delete for good"
+                danger
+                disabled={remove.isPending}
+                onConfirm={() => {
+                  remove.mutate();
+                }}
+              >
+                Delete role
+              </ConfirmButton>
+            </div>
+          )}
+          <Button onClick={onDone}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={save.isPending}>
             {editing === null ? 'Create role' : 'Save changes'}
           </Button>
-          <Button onClick={onDone}>Cancel</Button>
-          {editing === null ? null : (
-            <Button
-              disabled={remove.isPending}
-              onClick={() => {
-                remove.mutate();
-              }}
-            >
-              Delete role
-            </Button>
-          )}
         </div>
       </form>
+      {asking && editing !== null ? (
+        <ConfirmDialog
+          title={`Save changes to ${editing.name}?`}
+          detail="What this role may do changes for everyone who holds it, on their next click."
+          confirm="Save for everyone"
+          onConfirm={() => {
+            setAsking(false);
+            save.mutate();
+          }}
+          onClose={() => {
+            setAsking(false);
+          }}
+        />
+      ) : null}
     </Panel>
   );
 }

@@ -26,6 +26,9 @@ use crate::shelf::{LabCode, LabNotebook};
 
 const CLIENT: &str = include_str!("reva.py");
 const CLIENT_NAME: &str = "reva.py";
+const STORY_WORKER: (&str, &str) = ("story-worker.js", include_str!("story_worker.js"));
+const STORY_MODELS: (&str, &str) = ("story-models.js", include_str!("story_models.js"));
+const STORY_KERNEL: (&str, &str) = ("story.py", include_str!("story.py"));
 const FACULTY_ONLY: [&str; 2] = ["checks.py", "solution.ipynb"];
 const SETTINGS: &str = "jupyter-lite.json";
 const LISTING: &str = "api/contents/all.json";
@@ -72,7 +75,12 @@ pub(crate) async fn serve(
     if !plain_relative_path(&path) {
         return Err(NotebookError::FileNotFound.into());
     }
-    let notebook = shared.notebook(lab, state.clock.now()).await?;
+    let now = state.clock.now();
+    let notebook = if path == LISTING || path.starts_with("files/") || path.starts_with(CONTENTS) {
+        shared.notebook_for(&caller, lab, now).await?
+    } else {
+        shared.notebook(lab, now).await?
+    };
     let folder = path
         .strip_prefix(CONTENTS)
         .and_then(|rest| rest.strip_suffix(DIRECTORY_LISTING))
@@ -92,6 +100,9 @@ pub(crate) async fn serve(
             Json(dataset_listing(&served, folder).ok_or(NotebookError::FileNotFound)?)
                 .into_response()
         }
+        (name, _) if name == STORY_WORKER.0 => typed(name, STORY_WORKER.1.into()),
+        (name, _) if name == STORY_MODELS.0 => typed(name, STORY_MODELS.1.into()),
+        (name, _) if name == STORY_KERNEL.0 => typed(name, STORY_KERNEL.1.into()),
         _ => match path.strip_prefix("files/") {
             Some(CLIENT_NAME) => typed(CLIENT_NAME, client(&notebook.code).into_bytes()),
             Some(name) if name.starts_with("datasets/") => {
@@ -336,6 +347,7 @@ fn media_type(name: &str) -> &'static str {
     match extension.as_deref() {
         Some("ipynb") => NOTEBOOK_TYPE,
         Some("py") => "text/x-python",
+        Some("js") => "text/javascript",
         Some("csv") => "text/csv",
         Some("json") => "application/json",
         Some("md") => "text/markdown",

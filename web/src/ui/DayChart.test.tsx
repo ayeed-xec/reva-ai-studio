@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { dateSteps, emptyRuns, labelEvery, wholeTicks } from './chartGeometry';
+import { dateSteps, emptyRuns, labelEvery, monthSteps, wholeTicks } from './chartGeometry';
 import { DayChart } from './DayChart';
 
 const whole = (value: number) => String(value);
@@ -18,6 +18,12 @@ describe('day chart geometry', () => {
     expect(dateSteps('2026-12-30', '2027-01-02')).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02']);
     expect(dateSteps('2026-12-01', '2026-12-15', 7)).toEqual(['2026-12-01', '2026-12-08', '2026-12-15']);
     expect(dateSteps('2026-12-05', '2026-12-01')).toEqual([]);
+  });
+
+  it('lists_every_month_in_a_range_across_a_year_end', () => {
+    expect(monthSteps('2026-11-17', '2027-01-01')).toEqual(['2026-11-01', '2026-12-01', '2027-01-01']);
+    expect(monthSteps('2026-12-05', '2026-12-20')).toEqual(['2026-12-01']);
+    expect(monthSteps('2026-12-05', '2026-12-01')).toEqual([]);
   });
 
   it('finds_runs_of_days_without_use', () => {

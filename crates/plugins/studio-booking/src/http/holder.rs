@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use studio_plugin::events::NotificationRequested;
-use studio_plugin::{Caller, PluginState, Problem, UserId};
+use studio_plugin::{Caller, PluginState, Problem, UserId, studio_date_time};
 use time::OffsetDateTime;
 
 use sqlx::PgPool;
@@ -215,23 +215,10 @@ fn tell_holder(state: &PluginState, booking: &Booking) {
                     .map(ToString::to_string)
                     .unwrap_or_default(),
             ),
-            ("starts", india_time(slot.start())),
-            ("ends", india_time(slot.end())),
+            ("starts", studio_date_time(slot.start())),
+            ("ends", studio_date_time(slot.end())),
         ]),
     });
-}
-
-fn india_time(at: OffsetDateTime) -> String {
-    let india = time::UtcOffset::from_hms(5, 30, 0).unwrap_or(time::UtcOffset::UTC);
-    let local = at.to_offset(india);
-    format!(
-        "{} {} {}, {:02}:{:02} IST",
-        local.day(),
-        &local.month().to_string()[..3],
-        local.year(),
-        local.hour(),
-        local.minute()
-    )
 }
 
 pub async fn join_standby(

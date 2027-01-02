@@ -16,11 +16,9 @@ describe("what's built", () => {
   it('lists_each_release_with_its_state', async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const table = await screen.findByRole('table', { name: 'Release plan' });
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows[0]).toHaveTextContent('R0');
-    expect(rows[0]).toHaveTextContent('Released');
-    expect(rows[1]).toHaveTextContent('Planned');
+    const plan = await screen.findByRole('list', { name: 'Release plan' });
+    expect(within(plan).getByRole('listitem', { name: 'R0' })).toHaveTextContent('Released');
+    expect(within(plan).getByRole('listitem', { name: 'R1' })).toHaveTextContent('Planned');
   });
 
   it('lists_the_features_of_a_release_in_plain_words', async () => {
@@ -90,7 +88,7 @@ describe("what's new", () => {
     expect(headings).toEqual(['Bookings', 'Labs for students']);
     expect(screen.getByRole('list', { name: 'New in Bookings' })).toHaveTextContent('Researchers book GPUs.');
     expect(screen.queryByText(/WP-/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Release plan' })).not.toBeInTheDocument();
   });
 
   it('says_when_nothing_has_been_released', async () => {

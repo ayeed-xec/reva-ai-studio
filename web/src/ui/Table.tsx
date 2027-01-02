@@ -14,11 +14,11 @@ interface TableProps<Row> {
   detail?: (row: Row) => ReactNode;
 }
 
-const cellPadding = 'px-3 py-2';
+const cellPadding = 'px-3 py-3.5 first:pl-6 last:pr-6 max-sm:px-2 max-sm:first:min-w-24';
 const stackAfter = 4;
 const stackedRow = 'max-sm:block max-sm:py-1';
 const stackedCell =
-  'max-sm:flex max-sm:items-start max-sm:justify-between max-sm:gap-3 max-sm:py-1 max-sm:text-right max-sm:before:shrink-0 max-sm:before:text-left max-sm:before:text-xs max-sm:before:font-semibold max-sm:before:text-muted max-sm:before:content-[attr(data-label)]';
+  'max-sm:flex max-sm:items-start max-sm:justify-between max-sm:gap-3 max-sm:px-6 max-sm:py-1 max-sm:text-right max-sm:before:shrink-0 max-sm:before:text-left max-sm:before:font-sans max-sm:before:text-xs max-sm:before:font-semibold max-sm:before:text-muted max-sm:before:content-[attr(data-label)]';
 
 function alignment(numeric: boolean | undefined) {
   return numeric === true ? 'text-right font-mono tabular-nums' : 'text-left';
@@ -28,7 +28,7 @@ export function Table<Row>({ caption, columns, rows, rowKey, detail }: TableProp
   const stacked = columns.length > stackAfter;
   return (
     <div
-      className="overflow-x-auto rounded-lg border border-line bg-bg shadow-card"
+      className="overflow-x-auto rounded-lg bg-bg shadow-cell in-data-panel:rounded-none in-data-panel:shadow-none"
       data-stacked={stacked ? 'small-screens' : undefined}
     >
       <table className={`w-full border-collapse text-sm ${stacked ? 'max-sm:block' : ''}`}>
@@ -39,7 +39,7 @@ export function Table<Row>({ caption, columns, rows, rowKey, detail }: TableProp
               <th
                 key={column.header}
                 scope="col"
-                className={`${cellPadding} ${alignment(column.numeric)} whitespace-nowrap border-b border-line bg-side text-xs font-semibold tracking-wide text-muted uppercase`}
+                className={`${cellPadding} ${column.numeric === true ? 'text-right' : 'text-left'} whitespace-nowrap pt-4 pb-2 text-sm font-normal text-muted`}
               >
                 {column.header}
               </th>
@@ -53,7 +53,7 @@ export function Table<Row>({ caption, columns, rows, rowKey, detail }: TableProp
             return (
               <Fragment key={rowKey(row)}>
                 <tr
-                  className={`${split ? '' : 'border-b border-line last:border-b-0'} hover:bg-canvas ${stacked ? stackedRow : ''}`}
+                  className={`border-t border-line/70 hover:bg-side ${stacked ? stackedRow : ''}`}
                 >
                   {columns.map((column) => (
                     <td
@@ -66,10 +66,10 @@ export function Table<Row>({ caption, columns, rows, rowKey, detail }: TableProp
                   ))}
                 </tr>
                 {split ? (
-                  <tr className={`border-b border-line last:border-b-0 ${stacked ? stackedRow : ''}`}>
+                  <tr className={stacked ? stackedRow : undefined}>
                     <td
                       colSpan={columns.length}
-                      className={`px-3 pb-2 text-xs text-muted ${stacked ? 'max-sm:block' : ''}`}
+                      className={`px-6 pb-3 text-sm text-muted ${stacked ? 'max-sm:block' : ''}`}
                     >
                       {more}
                     </td>

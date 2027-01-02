@@ -101,6 +101,15 @@ export function unassignFaculty(cohort: string, faculty: string): Promise<void> 
   );
 }
 
+export function removeStudent(cohort: string, rollNumber: string, route: RosterRoute): Promise<void> {
+  const params = { path: { cohort, roll_number: rollNumber } };
+  return completed(
+    route === 'admin'
+      ? studioApi.DELETE('/api/people/cohorts/{cohort}/students/{roll_number}', { params })
+      : studioApi.DELETE('/api/people/teaching/cohorts/{cohort}/students/{roll_number}', { params }),
+  );
+}
+
 export type ComputeRequest = Schemas['ComputeRequest'];
 export type MyGrants = Schemas['MyGrants'];
 export type ComputeRequestDraft = Schemas['ComputeRequestDraft'];

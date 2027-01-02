@@ -113,7 +113,7 @@ describe('lab builder experiments', () => {
         warnings: ['Train needs about 36000 MB of GPU memory with the safety margin, more than one GPU share.'],
       })),
     );
-    renderLead(editorPath);
+    renderLead(`${editorPath}?step=content`);
 
     const table = await screen.findByRole('table', { name: 'Experiments' });
     const row = within(table).getByRole('row', { name: /Train/ });
@@ -133,7 +133,7 @@ describe('lab builder experiments', () => {
         { ...train, measured: { seconds: 75, memory_mb: 9000, at: '2027-01-10T04:00:00Z' }, planning: { memory_with_margin_mb: 10800, slots_per_student: 2, seats: 16, memory_too_high: false } },
       ], { trial_passed: true, seats: 16 })),
     );
-    renderLead(editorPath);
+    renderLead(`${editorPath}?step=content`);
 
     const before = await screen.findByRole('region', { name: 'Before booking' });
     expect(within(before).getByText('Trial passed')).toBeInTheDocument();
@@ -150,7 +150,7 @@ describe('lab builder experiments', () => {
         return HttpResponse.json(train, { status: 201 });
       }),
     );
-    const { user } = renderLead(editorPath);
+    const { user } = renderLead(`${editorPath}?step=content`);
 
     await user.click(await screen.findByRole('button', { name: 'New experiment' }));
     const form = screen.getByRole('form', { name: 'New experiment' });
@@ -187,7 +187,7 @@ describe('lab builder experiments', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { user } = renderLead(editorPath);
+    const { user } = renderLead(`${editorPath}?step=content`);
 
     const review = await screen.findByRole('region', { name: 'AI draft for Plot' });
     expect(await within(review).findByText(/accuracy = 0\.97/)).toBeInTheDocument();
@@ -210,7 +210,7 @@ describe('lab builder experiments', () => {
         return HttpResponse.json({ id: 'a1', capacity: 'ready' }, { status: 201 });
       }),
     );
-    const { user } = renderLead(editorPath);
+    const { user } = renderLead(`${editorPath}?step=publish`);
 
     const form = await screen.findByRole('form', { name: 'Publish' });
     expect(await within(form).findByText('Run a trial of this version and let every check pass before publishing.')).toBeInTheDocument();
@@ -252,10 +252,10 @@ describe('lab builder experiments', () => {
         );
       }),
     );
-    const { user } = renderLead(editorPath);
+    const { user } = renderLead(`${editorPath}?step=publish`);
 
     const section = await screen.findByRole('region', { name: 'Publish as a correction' });
-    await user.type(within(section).getByRole('textbox', { name: 'What changed, in a sentence for students' }), 'Longer training time');
+    await user.type(await within(section).findByRole('textbox', { name: 'What changed, in a sentence for students' }), 'Longer training time');
     await user.click(within(section).getByRole('button', { name: 'Publish as a correction' }));
 
     const summary = await within(section).findByRole('region', { name: 'What changed' });

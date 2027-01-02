@@ -714,7 +714,13 @@ fn grading_runner(config: &GradingConfig) -> Result<Arc<dyn GradingRunner>, Adap
         GradingConfig::Docker { image } => Ok(Arc::new(
             DockerRunner::new(image).map_err(AdapterError::GradingImage)?,
         )),
-        GradingConfig::Service { address } => Ok(Arc::new(RemoteRunner::new(address))),
+        GradingConfig::Service { address, at_once } => {
+            let runner = RemoteRunner::new(address);
+            Ok(Arc::new(match at_once {
+                Some(at_once) => runner.at_most(*at_once),
+                None => runner,
+            }))
+        }
         GradingConfig::Fake => Ok(Arc::new(ScriptedGradingRunner::new(|run| ScriptedRun {
             takes: Duration::ZERO,
             outcome: GradingOutcome::Checked {

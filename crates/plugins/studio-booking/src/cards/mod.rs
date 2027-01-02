@@ -11,8 +11,7 @@ use studio_compute::provider::ComputeError;
 use studio_compute::workload::{Workload, WorkloadKind, WorkloadPhase};
 use studio_db::DbError;
 use studio_db::jobs::{JobId, NewJob};
-use studio_plugin::{Job, UserId};
-use time::format_description::well_known::Rfc3339;
+use studio_plugin::{Job, UserId, studio_date_time};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
@@ -134,7 +133,7 @@ pub async fn book(
         Answer::NextSlot { starts_at, .. } => {
             return Err(BookingError::CardTaken(format!(
                 "No {size} share can be ready at that time. The next feasible slot starts at {}.",
-                local(desk, starts_at)
+                studio_date_time(starts_at)
             )));
         }
         Answer::Unavailable => {
@@ -619,12 +618,6 @@ fn view(id: BookingId, hold: &Hold, failure: Option<String>) -> HoldView {
         ends_at: hold.slot.end(),
         failure,
     }
-}
-
-fn local(desk: &Desk, at: OffsetDateTime) -> String {
-    at.to_offset(desk.settings.offset())
-        .format(&Rfc3339)
-        .unwrap_or_else(|_| at.to_string())
 }
 
 fn session_of(workloads: &[Workload], id: BookingId) -> Option<&Workload> {

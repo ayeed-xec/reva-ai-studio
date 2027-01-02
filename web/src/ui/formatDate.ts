@@ -36,6 +36,21 @@ export function formatDateTime(at: Moment): string {
   return `${day} ${month} ${year}, ${hour}:${minute}`;
 }
 
+export function formatClock(at: Moment): string {
+  const { hour, minute } = partsOf(at);
+  return `${hour}:${minute}`;
+}
+
+const STUDIO_OFFSET_MS = 330 * 60 * 1000;
+
+export function toStudioInput(at: Moment): string {
+  return new Date(new Date(at).getTime() + STUDIO_OFFSET_MS).toISOString().slice(0, 16);
+}
+
+export function fromStudioInput(value: string): string {
+  return new Date(`${value.slice(0, 16)}:00+05:30`).toISOString();
+}
+
 const studioDay = new Intl.DateTimeFormat('en-CA', { timeZone: STUDIO_TIME_ZONE });
 
 export function studioDate(at: Moment): string {

@@ -356,6 +356,14 @@ pub async fn is_turned_off(pool: &PgPool, user: uuid::Uuid) -> Result<bool, Auth
     Ok(store::is_turned_off(pool, user).await?)
 }
 
+pub async fn user_with_email(pool: &PgPool, email: &str) -> Result<Option<uuid::Uuid>, AuthError> {
+    Ok(store::user_with_email(pool, email).await?)
+}
+
+pub async fn email_of(pool: &PgPool, user: uuid::Uuid) -> Result<Option<String>, AuthError> {
+    Ok(store::email_of(pool, user).await?)
+}
+
 pub async fn users(pool: &PgPool) -> Result<Vec<UserSummary>, AuthError> {
     Ok(store::list_users(pool).await?)
 }

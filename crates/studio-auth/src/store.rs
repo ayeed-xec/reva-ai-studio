@@ -432,6 +432,29 @@ pub(crate) async fn list_users(
         .collect())
 }
 
+pub(crate) async fn user_with_email(
+    executor: impl PgExecutor<'_>,
+    email: &str,
+) -> Result<Option<uuid::Uuid>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1")
+        .bind(email)
+        .fetch_optional(executor)
+        .await
+}
+
+pub(crate) async fn email_of(
+    executor: impl PgExecutor<'_>,
+    user: uuid::Uuid,
+) -> Result<Option<String>, sqlx::Error> {
+    Ok(
+        sqlx::query_scalar::<_, Option<String>>("SELECT email FROM users WHERE id = $1")
+            .bind(user)
+            .fetch_optional(executor)
+            .await?
+            .flatten(),
+    )
+}
+
 pub(crate) async fn is_turned_off(
     executor: impl PgExecutor<'_>,
     user: uuid::Uuid,

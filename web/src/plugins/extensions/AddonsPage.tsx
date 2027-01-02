@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { useRights } from '../../shell/useRights';
+import { Button } from '../../ui/Button';
+import { Icon } from '../../ui/Icon';
 import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
 import { pagesQuery, type AddonPage } from './api';
 import { FacultyAddAddon } from './FacultyAddAddon';
@@ -19,10 +21,33 @@ function bySection(pages: readonly AddonPage[]) {
 export default function AddonsPage() {
   const pages = useQuery(pagesQuery);
   const rights = useRights();
+  const [adding, setAdding] = useState(false);
+  const mayAdd = rights.everywhere('extensions.install') && !rights.everywhere('admin.configure');
   return (
     <>
-      <PageHead title="Add-ons" subtitle="Extra pages your university has added to the studio. Pick one to open it." />
-      {rights.everywhere('extensions.install') && !rights.everywhere('admin.configure') ? <FacultyAddAddon /> : null}
+      <PageHead
+        title="Add-ons"
+        subtitle="Extra pages your university has added to the studio."
+        actions={
+          mayAdd && !adding ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setAdding(true);
+              }}
+            >
+              Add an add-on for your classes
+            </Button>
+          ) : undefined
+        }
+      />
+      {mayAdd && adding ? (
+        <FacultyAddAddon
+          onClose={() => {
+            setAdding(false);
+          }}
+        />
+      ) : null}
       <QueryStatus query={pages} loading="Loading add-ons" failure="The add-ons could not be loaded">
         {(list) =>
           list.length === 0 ? (
@@ -32,21 +57,31 @@ export default function AddonsPage() {
             />
           ) : (
             bySection(list).map(([section, entries]) => (
-              <Panel key={section} title={section}>
-                <ul className="flex flex-col gap-2">
+              <section key={section} aria-label={section} className="flex flex-col gap-4">
+                <h2 className="text-md font-medium tracking-tight text-ink">{section}</h2>
+                <ul className="grid gap-4 sm:grid-cols-2">
                   {entries.map((page) => (
                     <li key={`${page.extension_id} ${page.path}`}>
                       <Link
                         to={`/addons/${page.extension_id}${page.path}`}
-                        className="text-sm font-medium text-action hover:underline"
+                        aria-label={page.label}
+                        className="group flex h-full items-center gap-5 rounded-panel bg-bg p-6 text-ink no-underline shadow-cell hover:shadow-cell-active motion-safe:transition-shadow"
                       >
-                        {page.label}
+                        <span className="flex size-12 shrink-0 items-center justify-center rounded-pill bg-side">
+                          <Icon name="puzzle" size={22} />
+                        </span>
+                        <span className="mr-auto flex min-w-0 flex-col gap-0.5">
+                          <span className="text-md font-medium tracking-tight">{page.label}</span>
+                          <span className="text-sm text-muted">From {page.extension_name}</span>
+                        </span>
+                        <span className="text-muted group-hover:text-ink">
+                          <Icon name="forward" size={16} />
+                        </span>
                       </Link>
-                      <span className="text-sm text-muted"> from {page.extension_name}</span>
                     </li>
                   ))}
                 </ul>
-              </Panel>
+              </section>
             ))
           )
         }

@@ -9,16 +9,14 @@ export default function GatewayPage() {
     <>
       <PageHead
         title="Class model limits"
-        subtitle="How many requests reach the class model at once, which classes go first, and how long each answer may be."
+        subtitle="How many requests the class model takes at once, which work goes first, and how long answers may be."
       />
-      <div className="flex flex-col gap-4">
-        <QueuePanel />
-        <UsagePanel />
-        <ModelsPanel />
-        <SettingsPanel />
-        <LabCapsPanel />
-        <PersonalCapsPanel />
-      </div>
+      <QueuePanel />
+      <SettingsPanel />
+      <LabCapsPanel />
+      <PersonalCapsPanel />
+      <UsagePanel />
+      <ModelsPanel />
     </>
   );
 }

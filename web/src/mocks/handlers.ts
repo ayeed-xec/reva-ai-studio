@@ -103,6 +103,7 @@ export const handlers = [
     teams_channels: [],
     email_ready: true,
   }),
+  serveApi("/api/notifications/inbox", { messages: [], unread: 0, email_ready: true }),
   serveApi("/api/labs/assigned", { labs: [] }),
   serveApi("/api/planner/messages", { messages: [] }),
   serveApi("/api/planner/me/next-turn", { turn: null }),

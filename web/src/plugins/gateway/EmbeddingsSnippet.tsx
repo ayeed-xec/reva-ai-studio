@@ -21,11 +21,16 @@ export function EmbeddingsSnippet({ baseUrl, model }: EmbeddingsSnippetProps) {
             No embedding model is running for you right now. The example works as soon as one is listed above.
           </p>
         ) : null}
-        <CopyBlock
-          label="Python embeddings example"
-          text={embeddingsExample({ baseUrl, secret: KEY_PLACEHOLDER, model })}
-        />
-        <p className="text-sm text-muted">Replace {KEY_PLACEHOLDER} with one of your access keys.</p>
+        <details>
+          <summary className="cursor-pointer text-sm font-medium text-ink">Show the Python example</summary>
+          <div className="mt-4 flex flex-col gap-4">
+            <CopyBlock
+              label="Python embeddings example"
+              text={embeddingsExample({ baseUrl, secret: KEY_PLACEHOLDER, model })}
+            />
+            <p className="text-sm text-muted">Replace {KEY_PLACEHOLDER} with one of your access keys.</p>
+          </div>
+        </details>
       </div>
     </Panel>
   );

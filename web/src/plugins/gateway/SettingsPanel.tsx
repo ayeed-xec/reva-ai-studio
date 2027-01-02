@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
@@ -25,12 +25,19 @@ interface GroupProps {
 }
 
 function Group({ legend, about, note, children }: GroupProps) {
+  const id = useId();
   return (
-    <fieldset className="flex flex-col gap-3">
-      <legend className="mb-2 text-sm font-semibold text-ink">{legend}</legend>
-      {about === undefined ? null : <p className="-mt-1 text-sm text-muted">{about}</p>}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">{children}</div>
-      {note}
+    <fieldset aria-labelledby={id} className="grid min-w-0 gap-x-10 gap-y-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <div className="flex flex-col gap-1">
+        <h3 id={id} className="text-base font-medium text-ink">
+          {legend}
+        </h3>
+        {about === undefined ? null : <p className="text-sm text-muted">{about}</p>}
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="grid items-end gap-x-4 gap-y-5 sm:grid-cols-2">{children}</div>
+        {note}
+      </div>
     </fieldset>
   );
 }
@@ -68,7 +75,7 @@ function contextNote(context: ModelContext | null) {
   if (context === null) {
     return 'The router did not say how many tokens the model reads at once, so these caps are not checked against it.';
   }
-  return `${context.model} reads ${String(context.tokens)} tokens at once, prompt and answer together. Caps larger than that together are allowed: answers are shortened to fit what each prompt leaves.`;
+  return `${context.model} reads ${String(context.tokens)} tokens at once, prompt and answer together. Larger caps are allowed, but answers are shortened to fit what each prompt leaves.`;
 }
 
 function SettingsForm({ current }: { current: GatewaySettingsView }) {
@@ -96,10 +103,10 @@ function SettingsForm({ current }: { current: GatewaySettingsView }) {
   }
 
   return (
-    <form aria-label="Gateway settings" onSubmit={submit} className="flex flex-col gap-5">
+    <form aria-label="Gateway settings" onSubmit={submit} className="flex flex-col gap-10 pt-2">
       <Group
         legend="Throughput"
-        about="A request that cannot be answered at once waits in the queue. People with waiting requests take turns, one request each, so a coding tool with many requests waiting does not hold up someone with one. A request is refused, with a time to try again, only when the queue or the person's own share of it is full, or when it has waited the longest queue wait."
+        about="Requests that cannot be answered at once wait in a queue, and people take turns. A request is refused, with a time to try again, only when the queue or the person's share of it is full, or after the longest queue wait."
       >
         <NumberField
           label="Requests in flight at once"
@@ -139,7 +146,7 @@ function SettingsForm({ current }: { current: GatewaySettingsView }) {
       </Group>
       <Group
         legend="Slots each class may hold"
-        about="A slot is one request the class model is answering. Of the requests in flight at once, each kind of work may hold at most this many, so a busy playground cannot crowd out a live class or graded work. When a class has used its slots, its next request waits in the queue."
+        about="The most requests each kind of work may have in flight, so a busy playground cannot crowd out a live class. When its slots are used, the next request waits."
       >
         {priorities.map((priority) => (
           <NumberField
@@ -152,9 +159,9 @@ function SettingsForm({ current }: { current: GatewaySettingsView }) {
           />
         ))}
       </Group>
-      <p className="text-sm text-muted">{contextNote(context)}</p>
       <Group
         legend="Default caps for labs"
+        about={contextNote(context)}
         note={<CapsWarning warning={capsWarning(context, draft.lab_caps, saved.lab_caps, labWarning)} />}
       >
         <NumberField
@@ -174,6 +181,7 @@ function SettingsForm({ current }: { current: GatewaySettingsView }) {
       </Group>
       <Group
         legend="Lab limits in the playground"
+        about="Used outside labs, such as chat with a class model. Chat follows only the answer cap."
         note={
           <CapsWarning
             warning={capsWarning(context, draft.playground_caps, saved.playground_caps, playgroundWarning)}
@@ -200,7 +208,7 @@ function SettingsForm({ current }: { current: GatewaySettingsView }) {
           {saving.error.message}
         </p>
       ) : null}
-      <div>
+      <div className="flex justify-end">
         <Button type="submit" variant="primary" disabled={saving.isPending}>
           Save settings
         </Button>
