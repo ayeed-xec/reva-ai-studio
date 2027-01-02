@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router';
+import { HelpPage } from '../shell/HelpPage';
 import { NotFound } from '../shell/NotFound';
 import { PageFailure } from '../shell/PageFailure';
 import { PluginGate } from '../shell/PluginGate';
@@ -17,6 +18,7 @@ export function studioRoutes(plugins: readonly StudioPlugin[]): RouteObject[] {
           errorElement: <PageFailure />,
           children: plugin.routes,
         })),
+        { path: 'help', element: <HelpPage /> },
         { path: '*', element: <NotFound /> },
       ],
     },

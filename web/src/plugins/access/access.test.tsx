@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { failApi } from '../../mocks/handlers';
 import { r0FacultyNav } from '../../mocks/navigation';
 import { server } from '../../mocks/server';
@@ -16,7 +16,7 @@ describe('role permissions', () => {
     const { user } = renderStudio({ plugins, nav: accessNav, path });
 
     expect(await screen.findByRole('heading', { name: 'Role permissions', level: 1 })).toBeInTheDocument();
-    await screen.findByRole('table', { name: 'Roles' });
+    await screen.findByRole('list', { name: 'Roles' });
     expect(screen.queryByRole('button', { name: 'New role' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open People' })).toHaveAttribute('href', '/admin/users');
 
@@ -37,7 +37,7 @@ describe('role permissions', () => {
     expect(screen.getByRole('combobox', { name: 'Applies to' })).toHaveValue('batch');
     expect(screen.getByRole('checkbox', { name: 'Review submissions and change scores' })).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Create role' }));
-    expect(await screen.findByRole('cell', { name: 'Lab assistant' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Lab assistant/ })).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'People' }));
     await user.click(await screen.findByRole('button', { name: 'Give a role to Ravi Kumar' }));
@@ -56,14 +56,22 @@ describe('role permissions', () => {
 
   it('locks_built_in_roles_and_marks_them', async () => {
     server.use(...studio().handlers);
-    renderStudio({ plugins, nav: accessNav, path });
+    const { user } = renderStudio({ plugins, nav: accessNav, path });
 
-    const table = await screen.findByRole('table', { name: 'Roles' });
-    const admin = within(table).getByRole('row', { name: /Admin/ });
-    expect(within(admin).getByText('Built in')).toBeInTheDocument();
-    expect(within(admin).getByText('Locked')).toBeInTheDocument();
-    expect(within(admin).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(admin).getByText('Whole studio')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Allow changes' }));
+    const list = await screen.findByRole('list', { name: 'Roles' });
+    const admin = within(list).getByRole('button', { name: /^Admin/ });
+    expect(admin).toHaveTextContent('Runs the studio.');
+    expect(admin).toHaveTextContent('Whole studio');
+    await vi.waitFor(() => {
+      expect(admin).toHaveTextContent('1 person');
+    });
+    await user.click(admin);
+
+    expect(admin).toHaveAttribute('aria-expanded', 'true');
+    expect(within(list).getByText('Built-in roles are locked and cannot be changed.')).toBeInTheDocument();
+    expect(within(list).getByText('Edit labs and make new versions')).toBeInTheDocument();
+    expect(within(list).queryByRole('button', { name: 'Edit Admin' })).not.toBeInTheDocument();
   });
 
   it('offers_permissions_by_plain_group_and_marks_full_control', async () => {
@@ -145,6 +153,10 @@ describe('role permissions', () => {
 
     await user.click(await screen.findByRole('tab', { name: 'People' }));
     await user.click(await screen.findByRole('button', { name: 'Remove Admin from Asha Rao' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Remove Admin from Asha Rao?' })).getByRole('button', { name: 'Remove role' }),
+    );
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'You are the last person who can manage roles. Give the Admin role to someone else first.',
@@ -160,6 +172,61 @@ describe('role permissions', () => {
     expect(await screen.findByText("Change this in REVA's directory.")).toBeInTheDocument();
     expect(screen.getByText('From REVA sign-in')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove Admin from Asha Rao' })).not.toBeInTheDocument();
+  });
+
+  it('counts_a_person_once_and_shortens_a_long_list_of_roles_until_asked', async () => {
+    const { handlers, people, roles: everyRole } = studio();
+    const admin = people.at(0);
+    const held = admin?.assignments.at(0);
+    if (admin === undefined || held === undefined) {
+      throw new Error('the fixture has no admin assignment');
+    }
+    admin.assignments = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ ...held, id }));
+    for (const role of everyRole) {
+      role.holders = 5;
+    }
+    server.use(...handlers);
+    const { user } = renderStudio({ plugins, nav: accessNav, path });
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Admin/ })).toHaveTextContent('1 person');
+    });
+    await user.click(await screen.findByRole('tab', { name: 'People' }));
+    const roles = await screen.findByRole('list', { name: 'Roles of Asha Rao' });
+    expect(within(roles).getAllByRole('listitem')).toHaveLength(3);
+    await user.click(screen.getByRole('button', { name: 'Show 2 more roles of Asha Rao' }));
+
+    expect(within(roles).getAllByRole('listitem')).toHaveLength(5);
+  });
+
+  it('asks_before_an_unfinished_role_is_lost_by_changing_tab', async () => {
+    server.use(...studio().handlers);
+    const { user } = renderStudio({ plugins, nav: accessNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Allow changes' }));
+    await user.click(await screen.findByRole('button', { name: 'New role' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Role name' }), 'Lab assistant');
+    await user.click(screen.getByRole('tab', { name: 'People' }));
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByRole('textbox', { name: 'Role name' })).toHaveValue('Lab assistant');
+
+    await user.click(screen.getByRole('tab', { name: 'People' }));
+    await user.click(screen.getByRole('button', { name: 'Leave without saving' }));
+    expect(await screen.findByRole('list', { name: 'People and their roles' })).toBeInTheDocument();
+  });
+
+  it('finds_a_person_by_name_or_role', async () => {
+    server.use(...studio().handlers);
+    const { user } = renderStudio({ plugins, nav: accessNav, path });
+
+    await user.click(await screen.findByRole('tab', { name: 'People' }));
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a person or a role' }), 'ravi');
+    const list = screen.getByRole('list', { name: 'People and their roles' });
+    expect(list).toHaveTextContent('Ravi Kumar');
+    expect(list).not.toHaveTextContent('Asha Rao');
+
+    await user.type(screen.getByRole('searchbox', { name: 'Find a person or a role' }), ' nobody');
+    expect(screen.getByText('No person or role matches what you typed.')).toBeInTheDocument();
   });
 
   it('tells_a_first_time_admin_what_to_do_when_history_is_empty', async () => {

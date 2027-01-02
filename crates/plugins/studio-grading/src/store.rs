@@ -139,6 +139,26 @@ pub async fn save_publication(
     Ok(())
 }
 
+pub async fn replace_checks(
+    executor: impl PgExecutor<'_>,
+    id: AssignmentId,
+    setup: &Setup,
+    checks_key: &str,
+    at: OffsetDateTime,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE grading_assignments SET checks_key = $2, points_possible = $3, updated_at = $4
+         WHERE assignment_id = $1",
+    )
+    .bind(id)
+    .bind(checks_key)
+    .bind(to_column(setup.points_possible.get(), "points_possible")?)
+    .bind(at)
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
 pub async fn change_settings(
     executor: impl PgExecutor<'_>,
     id: AssignmentId,

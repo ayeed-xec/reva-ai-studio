@@ -1,19 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { QueryStatus } from "../../shell/QueryStatus";
-import { Button } from "../../ui/Button";
 import { Field, TextInput } from "../../ui/Field";
-import { Panel } from "../../ui/Panel";
-import { Pill } from "../../ui/Pill";
 import { useToasts } from "../../ui/toasts";
 import {
-  checkLangfuse,
   formatMoment,
   langfuseQuery,
-  originLabels,
+  originNote,
   saveLangfuse,
   type LangfuseView,
 } from "./api";
+import { ConnectionActions } from "./ConnectionActions";
+import { ConnectionRow } from "./ConnectionRow";
+import { problemOf, type CheckState } from "./useConnectionChecks";
+import { useUnsaved } from "../../shell/unsaved";
 
 function secretHint(view: LangfuseView): string {
   const secret = view.secret_key;
@@ -21,7 +21,7 @@ function secretHint(view: LangfuseView): string {
     return `Set on ${formatMoment(secret.set.set_at)} by ${secret.set.set_by}. Leave empty to keep it.`;
   }
   if (secret.from === "file") {
-    return "Read from a file named in the server configuration file (ask IT to change it). Paste a key here to replace it.";
+    return "Read from a file named in the server configuration file. Paste a key here to replace it.";
   }
   return "Starts with sk-lf-. It is stored encrypted and never shown again.";
 }
@@ -42,9 +42,10 @@ function Toggle({
     <div className="flex flex-col gap-1">
       <label
         htmlFor={id}
-        className="flex items-center gap-2 text-sm font-semibold text-ink"
+        className="flex items-center gap-2 text-sm font-medium text-ink"
       >
         <input
+          className="size-4 accent-action"
           id={id}
           type="checkbox"
           aria-describedby={`${id}-hint`}
@@ -62,7 +63,13 @@ function Toggle({
   );
 }
 
-function LangfuseForm({ view }: { view: LangfuseView }) {
+interface LangfuseCardProps {
+  check: CheckState;
+  onCheck: () => void;
+  onSaved: () => void;
+}
+
+function LangfuseForm({ view, check, onCheck, onSaved }: LangfuseCardProps & { view: LangfuseView }) {
   const queryClient = useQueryClient();
   const showToast = useToasts((state) => state.show);
   const [enabled, setEnabled] = useState(view.enabled);
@@ -83,15 +90,22 @@ function LangfuseForm({ view }: { view: LangfuseView }) {
       }),
     onSuccess: (saved) => {
       setSecretKey("");
+      onSaved();
       showToast("Langfuse saved. It applies at once.", "ok");
       queryClient.setQueryData(langfuseQuery.queryKey, saved);
     },
   });
-  const check = useMutation({ mutationFn: checkLangfuse });
+  const edited =
+    enabled !== view.enabled ||
+    host !== (view.host ?? "") ||
+    publicKey !== (view.public_key ?? "") ||
+    secretKey !== "" ||
+    Number(sampleRate) !== view.sample_rate ||
+    captureContent !== view.capture_content;
+  useUnsaved(edited);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    check.reset();
     save.mutate();
   }
 
@@ -99,7 +113,7 @@ function LangfuseForm({ view }: { view: LangfuseView }) {
     <form
       aria-label="Langfuse connection"
       onSubmit={submit}
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-6"
     >
       <Toggle
         label="Send model-call traces to Langfuse"
@@ -107,9 +121,10 @@ function LangfuseForm({ view }: { view: LangfuseView }) {
         checked={enabled}
         onChange={setEnabled}
       />
+      <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
       <Field
         label="Langfuse address"
-        hint="The campus Langfuse, such as https://langfuse.gpu.reva.edu.in."
+        hint="Such as https://langfuse.gpu.reva.edu.in."
       >
         {(control) => (
           <TextInput
@@ -126,7 +141,7 @@ function LangfuseForm({ view }: { view: LangfuseView }) {
       </Field>
       <Field
         label="Public key"
-        hint="The project's public key, starting with pk-lf-."
+        hint="Starts with pk-lf-."
       >
         {(control) => (
           <TextInput
@@ -173,6 +188,7 @@ function LangfuseForm({ view }: { view: LangfuseView }) {
           />
         )}
       </Field>
+      </div>
       <Toggle
         label="Keep prompt and answer text"
         hint="Off sends only who asked, the model, tokens and timings, never what was written."
@@ -184,54 +200,42 @@ function LangfuseForm({ view }: { view: LangfuseView }) {
           ? "No traces dropped since the studio started."
           : `${String(view.dropped)} traces dropped since the studio started, because Langfuse was slow or unreachable. Chat was not affected.`}
       </p>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" disabled={save.isPending}>
-          {save.isPending ? "Saving" : "Save"}
-        </Button>
-        <Button
-          disabled={check.isPending || view.from === "missing"}
-          onClick={() => {
-            check.mutate();
-          }}
-        >
-          {check.isPending ? "Checking" : "Check connection"}
-        </Button>
-      </div>
-      {check.data === undefined ? null : (
-        <p
-          role="status"
-          className={`text-sm font-medium ${check.data.connected ? "text-ok" : "text-err"}`}
-        >
-          {check.data.message}
-        </p>
-      )}
-      {[save.error, check.error].map((error) =>
-        error === null ? null : (
-          <p
-            key={error.message}
-            role="alert"
-            className="text-sm font-medium text-err"
-          >
-            {error.message}
-          </p>
-        ),
-      )}
+      <ConnectionActions
+        note={originNote(view.from, view.saved)}
+        edited={edited}
+        saving={save.isPending}
+        canCheck={view.from !== "missing"}
+        onCheck={onCheck}
+        check={check}
+        failure={save.error}
+      />
     </form>
   );
 }
 
-export function LangfuseCard() {
+function statusOf(view: LangfuseView | undefined, check: CheckState) {
+  if (view === undefined) {
+    return null;
+  }
+  if (view.from === "missing") {
+    return { label: "Not set", tone: "neutral" } as const;
+  }
+  if (problemOf(check) !== null) {
+    return { label: "Problem", tone: "err" } as const;
+  }
+  return view.enabled
+    ? ({ label: "On", tone: "ok" } as const)
+    : ({ label: "Off", tone: "neutral" } as const);
+}
+
+export function LangfuseCard(props: LangfuseCardProps) {
   const view = useQuery(langfuseQuery);
   return (
-    <Panel
+    <ConnectionRow
       title="Langfuse"
-      actions={
-        view.data === undefined ? null : (
-          <Pill tone={view.data.from === "missing" ? "warn" : "info"}>
-            {originLabels[view.data.from]}
-          </Pill>
-        )
-      }
+      purpose="Receives a trace of each call to an AI model."
+      status={statusOf(view.data, props.check)}
+      problem={problemOf(props.check)}
     >
       <QueryStatus
         query={view}
@@ -239,9 +243,9 @@ export function LangfuseCard() {
         failure="The Langfuse settings could not be loaded"
       >
         {(loaded) => (
-          <LangfuseForm key={loaded.saved?.saved_at ?? "file"} view={loaded} />
+          <LangfuseForm key={loaded.saved?.saved_at ?? "file"} view={loaded} {...props} />
         )}
       </QueryStatus>
-    </Panel>
+    </ConnectionRow>
   );
 }

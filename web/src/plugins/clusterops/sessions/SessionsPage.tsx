@@ -6,7 +6,6 @@ import { Field, TextArea, TextInput } from '../../../ui/Field';
 import { PageHead } from '../../../ui/PageHead';
 import { Panel } from '../../../ui/Panel';
 import { Pill } from '../../../ui/Pill';
-import { Table } from '../../../ui/Table';
 import { EmptyState } from '../../../ui/states';
 import { ChangePanel } from '../actions/ChangePanel';
 import {
@@ -18,11 +17,13 @@ import {
   type ClusterSetting,
 } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { Row, Rows } from '../Rows';
 import { CapacityPanel } from './CapacityPanel';
 
 function hintOf(setting: ClusterSetting) {
   const note = setting.note ?? '';
-  return setting.high_risk ? `Can interrupt work in progress. ${note}`.trim() : note;
+  const hint = setting.high_risk ? `Can interrupt work in progress. ${note}`.trim() : note;
+  return hint === '' ? {} : { hint };
 }
 
 function SettingsEditor({
@@ -38,7 +39,7 @@ function SettingsEditor({
   return (
     <form
       aria-label="Session settings"
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
         onChange({
@@ -47,9 +48,9 @@ function SettingsEditor({
         });
       }}
     >
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
         {settings.map((setting) => (
-          <Field key={setting.name} label={setting.name} hint={hintOf(setting)}>
+          <Field key={setting.name} label={setting.name} {...hintOf(setting)}>
             {(control) => (
               <TextInput
                 {...control}
@@ -63,7 +64,7 @@ function SettingsEditor({
           </Field>
         ))}
       </div>
-      <div>
+      <div className="flex justify-end">
         <Button type="submit" disabled={changed.length === 0}>
           Review the new settings
         </Button>
@@ -89,7 +90,7 @@ function TemplateEditor({
         <summary className="cursor-pointer text-muted">
           Edit the template (advanced, can interrupt work in progress)
         </summary>
-        <div className="mt-2 flex flex-col gap-2">
+        <div className="mt-4 flex flex-col gap-3">
           <Field label="Session template">
             {(control) => (
               <TextArea
@@ -101,7 +102,7 @@ function TemplateEditor({
               />
             )}
           </Field>
-          <div>
+          <div className="flex justify-end">
             <Button
               disabled={text === template}
               onClick={() => {
@@ -117,62 +118,69 @@ function TemplateEditor({
   );
 }
 
-export default function SessionsPage() {
-  const sessions = useQuery(sessionsQuery);
-  const settings = useQuery(sessionSettingsQuery);
-  const [change, setChange] = useState<ClusterAction | null>(null);
-  const columns = [
-    { header: 'Researcher', cell: (session: ClusterSession) => session.user },
-    {
-      header: 'State',
-      cell: (session: ClusterSession) => <Pill tone={healthWords[session.health].tone}>{session.state}</Pill>,
-    },
-    {
-      header: 'GPU share',
-      cell: (session: ClusterSession) =>
-        session.gpu_label === null ? String(session.gpu_shares) : `${String(session.gpu_shares)} (${session.gpu_label})`,
-    },
-    { header: 'Running for', cell: (session: ClusterSession) => session.age ?? 'Not started' },
-    { header: 'Home folder', cell: (session: ClusterSession) => session.home_folder ?? 'None' },
-    {
-      header: 'Actions',
-      cell: (session: ClusterSession) => (
-        <span className="flex flex-wrap gap-2">
+function SessionRow({ session, onChange }: { session: ClusterSession; onChange: (action: ClusterAction) => void }) {
+  return (
+    <Row
+      title={session.user}
+      {...(session.home_folder === null ? {} : { code: session.home_folder })}
+      note={session.home_folder === null ? 'No home folder' : undefined}
+      status={<Pill tone={healthWords[session.health].tone}>{session.state}</Pill>}
+      facts={
+        <>
+          <span className="block text-text">
+            {session.gpu_label === null
+              ? `GPU shares: ${String(session.gpu_shares)}`
+              : `${session.gpu_label}: ${String(session.gpu_shares)}`}
+          </span>
+          {session.age === null ? 'Not started' : `Running for ${session.age}`}
+        </>
+      }
+      actions={
+        <>
           <Button
+            size="sm"
             onClick={() => {
-              setChange({ kind: 'restart_session', user: session.user });
+              onChange({ kind: 'restart_session', user: session.user });
             }}
           >
             Restart
           </Button>
           <Button
+            size="sm"
             onClick={() => {
-              setChange({ kind: 'stop_session', user: session.user, force: false });
+              onChange({ kind: 'stop_session', user: session.user, force: false });
             }}
           >
             Stop
           </Button>
           <Button
+            size="sm"
+            variant="ghost"
             onClick={() => {
-              setChange({ kind: 'stop_session', user: session.user, force: true });
+              onChange({ kind: 'stop_session', user: session.user, force: true });
             }}
           >
             Stop now
           </Button>
-        </span>
-      ),
-    },
-  ];
+        </>
+      }
+    />
+  );
+}
+
+export default function SessionsPage() {
+  const sessions = useQuery(sessionsQuery);
+  const settings = useQuery(sessionSettingsQuery);
+  const [change, setChange] = useState<ClusterAction | null>(null);
   return (
     <>
       <PageHead
         title="Fine-tuning sessions"
-        subtitle="Each researcher's own session, how much GPU it holds and how to connect to it. Passwords are never shown."
+        subtitle="Each researcher has their own session. Passwords are never shown."
       />
       <ConsoleLinks />
       {change === null ? (
-        <div className="flex flex-col gap-4">
-          <CapacityPanel />
+        <>
           <QueryStatus query={sessions} loading="Loading the sessions" failure="The sessions could not be loaded">
             {(list) => (
               <>
@@ -182,18 +190,18 @@ export default function SessionsPage() {
                     detail="A session starts when a researcher's booking begins. The runbooks explain how to start one by hand."
                   />
                 ) : (
-                  <Table
-                    caption="Fine-tuning sessions"
-                    columns={columns}
-                    rows={list.sessions}
-                    rowKey={(session) => session.user}
-                  />
+                  <Rows label="Fine-tuning sessions">
+                    {list.sessions.map((session) => (
+                      <SessionRow key={session.user} session={session} onChange={setChange} />
+                    ))}
+                  </Rows>
                 )}
                 <Panel title="How a researcher connects">
-                  <p className="mb-2 text-sm text-text">
-                    Address: {list.connect.host}, port {String(list.connect.port)}
+                  <p className="mb-4 text-sm text-text">
+                    Address: <span className="font-mono">{list.connect.host}</span>, port{' '}
+                    <span className="font-mono">{String(list.connect.port)}</span>
                   </p>
-                  <ol className="list-decimal pl-5 text-sm text-text">
+                  <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-text">
                     {list.connect.steps.map((step) => (
                       <li key={step}>{step}</li>
                     ))}
@@ -202,19 +210,20 @@ export default function SessionsPage() {
               </>
             )}
           </QueryStatus>
+          <CapacityPanel />
           <QueryStatus query={settings} loading="Loading the settings" failure="The settings could not be loaded">
             {(current) => (
               <>
                 <Panel title="Session settings">
                   <SettingsEditor settings={current.settings} onChange={setChange} />
                 </Panel>
-                <Panel title="Session template (read only)">
+                <Panel title="Session template">
                   <TemplateEditor template={current.template ?? ''} note={current.template_note} onChange={setChange} />
                 </Panel>
               </>
             )}
           </QueryStatus>
-        </div>
+        </>
       ) : (
         <ChangePanel
           action={change}

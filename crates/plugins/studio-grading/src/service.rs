@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use studio_plugin::events::teaching::{GradesReleased, LabPublished};
+use studio_plugin::events::teaching::{GradesReleased, SetUpGrading};
 use studio_plugin::{Caller, PluginState, Scope, UserId};
 use studio_ports::blobs::BlobKey;
 use studio_ports::grading::{CheckResult, GradingRun};
@@ -55,11 +55,16 @@ impl Assignment {
     }
 }
 
-pub async fn set_up_published(
+pub async fn set_up(
     state: &PluginState,
     ports: &GradingPorts,
-    published: LabPublished,
+    published: SetUpGrading,
 ) -> Result<(), Error> {
+    let id = AssignmentId::from_uuid(published.assignment);
+    let known = store::assignment(state.db.pool(), id).await?.is_some();
+    if known && !published.replaces_checks {
+        return Ok(());
+    }
     let source = ports
         .blobs
         .get(&BlobKey::new(published.checks_key)?)
@@ -73,8 +78,18 @@ pub async fn set_up_published(
         DEFAULT_TIME_LIMIT_SECONDS,
         points.get(),
     )?;
-    let id = AssignmentId::from_uuid(published.assignment);
     let checks_key = kept_checks(ports, id, &setup).await?;
+    if known {
+        store::replace_checks(
+            state.db.pool(),
+            id,
+            &setup,
+            checks_key.as_str(),
+            state.clock.now(),
+        )
+        .await?;
+        return Ok(());
+    }
     store::save_publication(
         state.db.pool(),
         &Publication {
@@ -197,6 +212,27 @@ pub async fn grade(
     Ok(())
 }
 
+pub async fn could_not_grade(state: &PluginState, id: SubmissionId) -> Result<(), Error> {
+    let pool = state.db.pool();
+    let Some(submission) = store::submission(pool, id).await? else {
+        return Ok(());
+    };
+    let assignment = store::assignment(pool, submission.assignment)
+        .await?
+        .ok_or(Error::NoSuchAssignment)?;
+    let mut transaction = pool.begin().await?;
+    store::record_grade(
+        &mut transaction,
+        id,
+        &domain::not_graded(assignment.points_possible),
+        None,
+        state.clock.now(),
+    )
+    .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
 pub async fn adjust(
     state: &PluginState,
     ports: &GradingPorts,
@@ -250,13 +286,61 @@ pub async fn review_sheet(
     })
 }
 
-pub async fn latest_submissions(
+pub struct Marks {
+    pub assignment: Assignment,
+    pub submissions: Vec<Submission>,
+}
+
+pub struct Person {
+    pub name: String,
+    pub email: Option<String>,
+}
+
+pub async fn marks(state: &PluginState, caller: &Caller, id: AssignmentId) -> Result<Marks, Error> {
+    let assignment = taught(state, caller, Duty::Review, id).await?;
+    Ok(Marks {
+        submissions: store::latest_submissions(state.db.pool(), id).await?,
+        assignment,
+    })
+}
+
+pub async fn batch_marks(
     state: &PluginState,
     caller: &Caller,
-    id: AssignmentId,
-) -> Result<Vec<Submission>, Error> {
-    taught(state, caller, Duty::Review, id).await?;
-    Ok(store::latest_submissions(state.db.pool(), id).await?)
+    batch: Uuid,
+) -> Result<Vec<Marks>, Error> {
+    let pool = state.db.pool();
+    let mut labs = Vec::new();
+    for assignment in store::assignments(pool).await? {
+        if assignment.batch == batch && assignment.taught_by(caller, Duty::Review) {
+            labs.push(Marks {
+                submissions: store::latest_submissions(pool, assignment.id).await?,
+                assignment,
+            });
+        }
+    }
+    if labs.is_empty() && !caller.holds_on(Duty::Review.permission(), Scope::Batch(batch)) {
+        return Err(Error::NotTeaching(Duty::Review));
+    }
+    labs.sort_by(|left, right| {
+        (left.assignment.due_at, &left.assignment.title)
+            .cmp(&(right.assignment.due_at, &right.assignment.title))
+    });
+    Ok(labs)
+}
+
+pub async fn people(state: &PluginState) -> Result<HashMap<UserId, Person>, Error> {
+    Ok(studio_auth::service::users(state.db.pool())
+        .await?
+        .into_iter()
+        .map(|user| {
+            let person = Person {
+                name: user.display_name,
+                email: user.email,
+            };
+            (UserId::from_uuid(user.id.as_uuid()), person)
+        })
+        .collect())
 }
 
 pub async fn reviewed_submission(

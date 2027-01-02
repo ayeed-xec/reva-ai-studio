@@ -1,8 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
 import { QueryStatus } from "../../shell/QueryStatus";
 import { PageHead } from "../../ui/PageHead";
-import { featuresQuery } from "./api";
+import { Panel } from "../../ui/Panel";
+import { featuresQuery, type FeatureCard } from "./api";
 import { FeaturePanel } from "./FeaturePanel";
+
+const withoutPages: readonly string[] = ["extensions", "releases"];
+
+function FeatureGroup({
+  title,
+  description,
+  cards,
+}: {
+  title: string;
+  description: string;
+  cards: readonly FeatureCard[];
+}) {
+  return cards.length === 0 ? null : (
+    <Panel title={title} description={description} flush>
+      <ul className="divide-y divide-line">
+        {cards.map((card) => (
+          <FeaturePanel key={card.id} card={card} />
+        ))}
+      </ul>
+    </Panel>
+  );
+}
 
 export default function FeaturesPage() {
   const features = useQuery(featuresQuery);
@@ -10,7 +33,7 @@ export default function FeaturesPage() {
     <>
       <PageHead
         title="Features"
-        subtitle="Turn parts of the studio on or off and choose who may use them. Which features are available is set in the server configuration file (ask IT to change it); this page decides whether each one is on. Changes apply straight away, with no restart."
+        subtitle="Choose which parts of the studio are on. A change applies as soon as you save it."
       />
       <QueryStatus
         query={features}
@@ -18,11 +41,18 @@ export default function FeaturesPage() {
         failure="The features could not be loaded"
       >
         {(cards) => (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {cards.map((card) => (
-              <FeaturePanel key={card.id} card={card} />
-            ))}
-          </div>
+          <>
+            <FeatureGroup
+              title="On or off"
+              description="A feature that is off leaves the menu, and its pages say it is turned off. IT decides which features are listed here, in the server configuration file."
+              cards={cards.filter((card) => !card.always_on && !withoutPages.includes(card.id))}
+            />
+            <FeatureGroup
+              title="Always on"
+              description="The studio needs these, so they cannot be turned off."
+              cards={cards.filter((card) => card.always_on && !withoutPages.includes(card.id))}
+            />
+          </>
         )}
       </QueryStatus>
     </>

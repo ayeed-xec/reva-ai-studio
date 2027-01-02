@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { answerOf, completed, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
+import { formatClock } from '../../ui/formatDate';
 
 type Schemas = components['schemas'];
 export type RunOptions = Schemas['FinetuneRunOptions'];
@@ -96,5 +97,16 @@ export function gigabytes(mib: number) {
 }
 
 export function clockTime(timestamp: string) {
-  return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return formatClock(timestamp);
 }
+
+export const copiedDatasetsQuery = queryOptions({
+  queryKey: ['finetune', 'copied-datasets'] as const,
+  queryFn: async () => {
+    const { datasets } = await answerOf(studioApi.GET('/api/datasets/datasets'));
+    return datasets.flatMap(({ slug, name, version, hidden, aidaptiv }) =>
+      aidaptiv.marked && !hidden && version !== null ? [{ name, path: `studio/${slug}/v${String(version)}` }] : [],
+    );
+  },
+  retry: false,
+});

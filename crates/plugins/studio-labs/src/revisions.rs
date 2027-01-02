@@ -1,4 +1,5 @@
 use sqlx::PgConnection;
+use studio_plugin::events::teaching::SetUpGrading;
 use studio_plugin::{Caller, PluginState};
 use studio_ports::blobs::BlobStore;
 
@@ -6,12 +7,13 @@ use crate::CREATE;
 use crate::access::{Need, reach};
 use crate::bundle;
 use crate::domain::{
-    Lab, LabId, LabSlug, LabTitle, Summary, VersionNumber, ensure_bundle_complete, for_students,
+    CHECKS, FileName, Lab, LabId, LabSlug, LabTitle, Summary, VersionNumber,
+    ensure_bundle_complete, for_students,
 };
 use crate::error::LabError;
 use crate::experiments::store as experiment_store;
 use crate::experiments::{self, ChangeNotice};
-use crate::service::{create_lab, reached_lab};
+use crate::service::{create_lab, queue_grading, reached_lab};
 use crate::store::{self, stored_number};
 use crate::team::Acting;
 
@@ -132,7 +134,27 @@ pub async fn correct(
     let now = state.clock.now();
     store::mark_published(&mut *tx, lab.id, number, now).await?;
     let moved = experiment_store::move_assignments(&mut *tx, lab.id, (from, version), now).await?;
-    let moved = i32::try_from(moved).map_err(|_| LabError::StoredValue("moved_assignments"))?;
+    let checks = FileName::parse(CHECKS)?;
+    let checks_key = bundle::file_key(lab.id, number, &checks)?.to_string();
+    for assignment in &moved {
+        queue_grading(
+            &mut tx,
+            &SetUpGrading {
+                assignment: assignment.id,
+                lab: lab.id.as_uuid(),
+                batch: assignment.cohort_id,
+                title: lab.title.to_string(),
+                checks_key: checks_key.clone(),
+                due_at: assignment.due_at,
+                replaces_checks: true,
+            },
+            &format!("{}:v{version}", assignment.id),
+            now,
+        )
+        .await?;
+    }
+    let moved =
+        i32::try_from(moved.len()).map_err(|_| LabError::StoredValue("moved_assignments"))?;
     experiment_store::insert_change(
         &mut *tx,
         &experiment_store::NewChange {

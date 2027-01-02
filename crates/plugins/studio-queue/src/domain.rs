@@ -2,6 +2,7 @@ use std::num::NonZeroU32;
 
 use serde::Serialize;
 use studio_compute::workload::WorkloadPhase;
+use studio_plugin::studio_date_time;
 use time::{Duration, OffsetDateTime, Time, UtcOffset, Weekday};
 
 const DAY_STARTS_HOUR: u8 = 8;
@@ -111,7 +112,6 @@ pub(crate) fn admit(
     limit: Duration,
     windows: &[ApprovedWindow],
     now: OffsetDateTime,
-    offset: UtcOffset,
 ) -> Result<(), Refusal> {
     if shares == NonZeroU32::MIN {
         return Ok(());
@@ -132,7 +132,7 @@ pub(crate) fn admit(
     }
     if let Some(window) = large_enough.iter().max_by_key(|window| window.ends_at) {
         return Err(Refusal::WindowEndsSooner {
-            ends: clock_time(window.ends_at, offset),
+            ends: studio_date_time(window.ends_at),
         });
     }
     match active.iter().map(|window| window.gpu_shares).max() {
@@ -161,9 +161,9 @@ pub(crate) fn check_window(
     if ends_at > latest {
         return Err(Refusal::RunsIntoWorkingHours {
             latest: format!(
-                "{} {}",
+                "{}, {}",
                 latest.to_offset(offset).weekday(),
-                clock_time(latest, offset)
+                studio_date_time(latest)
             ),
         });
     }
@@ -279,11 +279,6 @@ fn is_weekend(day: Weekday) -> bool {
     matches!(day, Weekday::Saturday | Weekday::Sunday)
 }
 
-fn clock_time(at: OffsetDateTime, offset: UtcOffset) -> String {
-    let local = at.to_offset(offset);
-    format!("{:02}:{:02}", local.hour(), local.minute())
-}
-
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU32;
@@ -322,14 +317,14 @@ mod tests {
     #[test]
     fn one_share_needs_no_window() {
         assert_eq!(
-            admit(shares(1), Duration::hours(8), &[], monday_night(), ist()),
+            admit(shares(1), Duration::hours(8), &[], monday_night()),
             Ok(())
         );
     }
 
     #[test]
     fn refuses_more_than_one_share_without_a_window_and_names_the_alternatives() {
-        let refusal = admit(shares(2), Duration::hours(8), &[], monday_night(), ist());
+        let refusal = admit(shares(2), Duration::hours(8), &[], monday_night());
 
         assert_eq!(refusal, Err(Refusal::NeedsWholeGpuWindow));
         assert_eq!(
@@ -348,7 +343,7 @@ mod tests {
         };
 
         assert_eq!(
-            admit(shares(4), Duration::hours(10), &[window], now, ist()),
+            admit(shares(4), Duration::hours(10), &[window], now),
             Ok(())
         );
     }
@@ -363,9 +358,9 @@ mod tests {
         };
 
         assert_eq!(
-            admit(shares(2), Duration::hours(12), &[window], now, ist()),
+            admit(shares(2), Duration::hours(12), &[window], now),
             Err(Refusal::WindowEndsSooner {
-                ends: "08:00".to_owned()
+                ends: "1 Dec 2026, 08:00".to_owned()
             })
         );
     }
@@ -380,7 +375,7 @@ mod tests {
         };
 
         assert_eq!(
-            admit(shares(3), Duration::hours(1), &[window], now, ist()),
+            admit(shares(3), Duration::hours(1), &[window], now),
             Err(Refusal::WindowTooSmall { allowed: 2 })
         );
     }
@@ -395,7 +390,7 @@ mod tests {
         };
 
         assert_eq!(
-            admit(shares(2), Duration::hours(1), &[window], now, ist()),
+            admit(shares(2), Duration::hours(1), &[window], now),
             Err(Refusal::NeedsWholeGpuWindow)
         );
     }
@@ -456,7 +451,7 @@ mod tests {
                 ist()
             ),
             Err(Refusal::RunsIntoWorkingHours {
-                latest: "Tuesday 08:00".to_owned()
+                latest: "Tuesday, 1 Dec 2026, 08:00".to_owned()
             })
         );
         assert_eq!(

@@ -5,13 +5,9 @@ import { useToasts } from '../../ui/toasts';
 import { useGrantExtension } from './api';
 import { Dialog } from '../../ui/Dialog';
 import { when } from './display';
+import { fromStudioInput, toStudioInput } from '../../ui/formatDate';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-function localInput(date: Date) {
-  const shifted = new Date(date.getTime() - date.getTimezoneOffset() * 60 * 1000);
-  return shifted.toISOString().slice(0, 16);
-}
 
 interface ExtensionDialogProps {
   assignment: string;
@@ -22,7 +18,7 @@ interface ExtensionDialogProps {
 }
 
 export function ExtensionDialog({ assignment, student, studentName, currentDue, onClose }: ExtensionDialogProps) {
-  const [due, setDue] = useState(localInput(new Date(new Date(currentDue).getTime() + DAY_MS)));
+  const [due, setDue] = useState(toStudioInput(new Date(new Date(currentDue).getTime() + DAY_MS)));
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const grant = useGrantExtension(assignment);
@@ -30,14 +26,13 @@ export function ExtensionDialog({ assignment, student, studentName, currentDue, 
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const date = new Date(due);
-    if (due === '' || Number.isNaN(date.getTime()) || reason.trim() === '') {
+    if (due === '' || reason.trim() === '') {
       setProblem('Choose the new due date and give a short reason.');
       return;
     }
     setProblem(undefined);
     grant.mutate(
-      { student, request: { due_at: date.toISOString(), reason: reason.trim() } },
+      { student, request: { due_at: fromStudioInput(due), reason: reason.trim() } },
       {
         onSuccess: (saved) => {
           show(`${saved.student_name} can now submit until ${when(saved.due_at)}.`, 'ok');

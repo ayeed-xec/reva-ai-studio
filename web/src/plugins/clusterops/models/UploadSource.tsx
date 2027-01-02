@@ -39,7 +39,7 @@ function FolderPicker({ onPicked }: { onPicked: (picked: PickedFolder) => void }
           ref={input}
           type="file"
           multiple
-          className="text-sm text-text"
+          className="w-full rounded-box bg-side px-4 py-2.5 text-sm text-text"
           onChange={(event) => {
             onPicked(pickedFolder(Array.from(event.target.files ?? [])));
           }}
@@ -98,7 +98,7 @@ export function UploadSource({
     <div className="flex flex-col gap-4">
       <form
         aria-label="Upload a model from this computer"
-        className="grid gap-3 md:grid-cols-2"
+        className="grid items-start gap-x-8 gap-y-5 md:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault();
           send.mutate();
@@ -129,7 +129,7 @@ export function UploadSource({
             {`${String(picked.files.length)} files, ${gigabytes(picked.files.reduce((total, each) => total + each.file.size, 0))}. If the upload stops, pick the same folder again and it carries on where it stopped.`}
           </p>
         )}
-        <div>
+        <div className="flex justify-end md:col-span-2">
           <Button type="submit" variant="primary" disabled={picked === null || send.isPending}>
             {send.isPending ? 'Uploading' : 'Upload'}
           </Button>

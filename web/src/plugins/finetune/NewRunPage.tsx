@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
@@ -15,6 +15,7 @@ export default function NewRunPage() {
   const options = useQuery(runOptionsQuery);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const show = useToasts((state) => state.show);
   const opened = async (id: string) => {
     await queryClient.invalidateQueries({ queryKey: runsKey });
@@ -47,8 +48,8 @@ export default function NewRunPage() {
         title="New fine-tune run"
         subtitle={
           options.data?.scope === 'research'
-            ? 'Choose how to train, a base model and your dataset. Standard runs start in your GPU booking; aiDAPTIV runs queue for a GPU share and add SSD space for large models.'
-            : 'Choose a model and one of your datasets. The run joins the class queue and starts when a share of the class GPU is free.'
+            ? 'Choose a base model, your dataset and how to train.'
+            : 'Choose a model and one of your datasets.'
         }
       />
       <QueryStatus query={options} loading="Loading your fine-tune choices" failure="Your fine-tune choices could not be loaded">
@@ -77,13 +78,18 @@ export default function NewRunPage() {
           return choices.bookings.length === 0 && choices.aidaptiv === null ? (
             <EmptyState
               title="You have no booking to run in"
-              detail="Research fine-tune runs start only inside a GPU booking you hold. Book a GPU share, then start the run once the booking begins."
-              action={back}
+              detail="Research fine-tune runs start only inside a GPU booking you hold. Book a GPU share, check in when it starts, then come back here."
+              action={
+                <ButtonLink to="/research" variant="primary">
+                  Book a GPU
+                </ButtonLink>
+              }
             />
           ) : (
             <NewRunForm
               options={choices}
               bookings={choices.bookings}
+              continueFrom={params.get('continue') ?? undefined}
               starting={start.isPending}
               failure={start.error?.message}
               onStart={(run) => {

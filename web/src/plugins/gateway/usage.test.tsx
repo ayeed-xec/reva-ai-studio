@@ -99,13 +99,13 @@ describe('token usage', () => {
     expect(await screen.findByText('82% used')).toBeInTheDocument();
     expect(screen.getByText(/16,500 of 20,000 input and output tokens\. 3,500 left\./)).toBeInTheDocument();
     expect(screen.getByText(/Set for your batch\./)).toBeInTheDocument();
-    expect(screen.getByText('7,500')).toBeInTheDocument();
+    expect(screen.getByText('16,500')).toBeInTheDocument();
+    expect(screen.getByText('9,000 in, 7,500 out')).toBeInTheDocument();
     const sources = screen.getByRole('table', { name: 'Your tokens this month by source' });
     expect(cellsOf(within(sources).getByRole('row', { name: /Lab notebooks/ }))).toEqual([
       'Lab notebooks',
       '3',
-      '40,000',
-      '24,000',
+      '64,00040,000 in, 24,000 out',
     ]);
   });
 
@@ -132,6 +132,7 @@ describe('token usage', () => {
       'href',
       `/admin/usage/people/${ananya}`,
     );
+    await user.click(screen.getByRole('tab', { name: 'Role' }));
     expect(screen.getByRole('table', { name: 'Tokens by role' })).toBeInTheDocument();
     await user.selectOptions(screen.getByRole('combobox', { name: 'Source' }), 'chat');
 
@@ -141,10 +142,13 @@ describe('token usage', () => {
 
   it('lets_faculty_see_their_batches_without_the_role_breakdown', async () => {
     server.use(http.get('*/api/gateway/usage/report', () => HttpResponse.json(report)));
-    renderStudio({ plugins, nav: facultyNav, path: '/teaching/usage' });
+    const { user } = renderStudio({ plugins, nav: facultyNav, path: '/teaching/usage' });
 
     expect(await screen.findByRole('heading', { name: 'Batch usage' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('tab', { name: 'Batch' }));
     expect(await screen.findByRole('table', { name: 'Tokens by batch' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Role' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Access keys' })).not.toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Tokens by role' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Role' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ananya Rao' })).toHaveAttribute('href', `/teaching/usage/people/${ananya}`);
@@ -238,12 +242,9 @@ describe('token budgets', () => {
     renderStudio({ plugins, nav: adminNav, path: '/admin/budgets' });
 
     const budgets = await screen.findByRole('table', { name: 'Token budgets' });
-    expect(cellsOf(within(budgets).getByRole('row', { name: /Students/ })).slice(0, 5)).toEqual([
-      'Role: Students',
-      'Daily',
-      'Input and output tokens',
-      '20,000',
-      '80%',
+    expect(cellsOf(within(budgets).getByRole('row', { name: /Students/ })).slice(0, 2)).toEqual([
+      'StudentsRole',
+      '20,000 a dayInput and output tokens, warns at 80%',
     ]);
     expect(screen.getByText('Measure only')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Enforce token budgets/ })).toHaveAttribute(
@@ -324,6 +325,8 @@ describe('token budgets', () => {
     const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/budgets' });
 
     await user.click(await screen.findByRole('button', { name: 'Remove the daily budget for Students' }));
+    expect(removed).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Remove budget' }));
 
     expect(await screen.findByText('The budget is removed.')).toBeInTheDocument();
     expect(removed).toBe(book.budgets[0]?.id);

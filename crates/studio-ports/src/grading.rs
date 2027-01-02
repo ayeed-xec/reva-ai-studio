@@ -3,6 +3,7 @@
 //! The runner is handed the notebook with every output already removed, so
 //! nothing the student's browser produced can reach the score.
 
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -46,6 +47,11 @@ use crate::value::InvalidValue;
 pub trait GradingRunner: Send + Sync {
     /// Executes `run` and reports what happened.
     async fn grade(&self, run: &GradingRun) -> Result<GradingOutcome, GradingError>;
+
+    /// How many runs this runner is expected to execute at the same time.
+    fn at_once(&self) -> NonZeroU32 {
+        NonZeroU32::MIN
+    }
 
     /// Executes `run` and reports what happened with how long it took and,
     /// when the runner can see it, the peak GPU memory it used.

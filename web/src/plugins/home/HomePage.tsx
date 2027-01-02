@@ -5,7 +5,7 @@ import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { EmptyState } from '../../ui/states';
 import { StudentNoBatch } from '../../shell/NoBatch';
-import { HomeHero, QuickLinks } from './HomeHero';
+import { HomeHero } from './HomeHero';
 import { ClassSetupGuide, StudentLabGuide, TeachingGuide } from './Guides';
 import {
   AlertsCard,
@@ -29,6 +29,7 @@ import {
   RequestsCard,
   TrainingQueueCard,
 } from './TaskCards';
+import { TaskLayout } from './TaskCard';
 import { audienceOf, type Audience } from '../../shell/audience';
 
 interface Block {
@@ -38,16 +39,25 @@ interface Block {
   cards: readonly ReactNode[];
 }
 
-function HomeBlock({ title, guide, cards }: Omit<Block, 'role'>) {
+function HomeBlock({ title, guide, cards, rows }: Omit<Block, 'role'> & { rows: boolean }) {
   const titleId = useId();
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-3">
-      <h2 id={titleId} className="text-md font-semibold text-ink">
+    <section aria-labelledby={titleId} className="flex flex-col gap-5 has-data-[rows=only]:has-[[data-rows]:empty]:hidden">
+      <h2 id={titleId} className="text-lg font-medium tracking-tight text-ink">
         {title}
       </h2>
       {guide}
-      {cards.length === 0 ? null : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">{cards}</div>
+      {cards.length === 0 ? null : rows ? (
+        <TaskLayout.Provider value="rows">
+          <div
+            data-rows={guide === null ? 'only' : 'more'}
+            className="divide-y divide-line/70 empty:hidden overflow-hidden rounded-lg bg-bg shadow-cell"
+          >
+            {cards}
+          </div>
+        </TaskLayout.Provider>
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(20rem,100%),1fr))] gap-5">{cards}</div>
       )}
     </section>
   );
@@ -61,14 +71,13 @@ function byRoles(roles: readonly string[]) {
   return (left: Block, right: Block) => rank(left) - rank(right);
 }
 
-function blocksFor(open: (path: string) => boolean, audience: Audience): Block[] {
+function blocksFor(open: (path: string) => boolean, audience: Audience, teaches: boolean): Block[] {
   const learning: Block = {
     role: 'Student',
     title: 'Your learning',
     guide: open('/labs') ? (
-      <div key="guide" className="flex flex-col gap-4">
-        {audience === 'student' ? <StudentNoBatch /> : null}
-        <StudentLabGuide gradingOpen={open('/grading')} />
+      <div key="guide" className="flex flex-col gap-4 empty:hidden">
+        {audience === 'student' ? <StudentNoBatch /> : <StudentLabGuide gradingOpen={open('/grading')} />}
       </div>
     ) : null,
     cards: [
@@ -80,7 +89,7 @@ function blocksFor(open: (path: string) => boolean, audience: Audience): Block[]
   const teaching: Block = {
     role: 'Faculty',
     title: 'Your teaching',
-    guide: open('/teaching/labs') ? (
+    guide: open('/teaching/labs') && teaches ? (
       <TeachingGuide key="guide" libraryOpen={open('/teaching/library')} gradingOpen={open('/grading/review')} />
     ) : null,
     cards: [
@@ -130,12 +139,13 @@ export default function HomePage() {
   const { person, sections, paths } = useWorkspace();
   const links = sections.flatMap((section) => section.links).filter((link) => link.path !== '/' && link.path !== accountPath);
   const openPaths = new Set([...paths].filter((path) => path !== '/' && path !== accountPath));
+  const student = audienceOf(person.roles) === 'student';
   const firstName = person.display_name.trim().split(/\s+/).at(0) ?? person.display_name;
-  const blocks = blocksFor((path) => openPaths.has(path), audienceOf(person.roles)).sort(byRoles(person.roles));
+  const blocks = blocksFor((path) => openPaths.has(path), audienceOf(person.roles), person.roles.includes('Faculty') || !person.roles.includes('Admin')).sort(byRoles(person.roles));
   const [firstLink] = links;
   return (
     <>
-      <PageHead title={`Welcome, ${firstName}`} subtitle={workspaceName(person.roles)} />
+      <PageHead title={`Welcome, ${firstName}`} {...(student ? {} : { subtitle: workspaceName(person.roles) })} />
       {['/admin/monitoring', '/admin/notifications/deliveries', '/admin/backups'].some((path) => openPaths.has(path)) ? (
         <div className="mb-4 flex flex-col gap-2">
           {openPaths.has('/admin/monitoring') ? <HomeWarnings /> : null}
@@ -143,9 +153,9 @@ export default function HomePage() {
           {openPaths.has('/admin/notifications/deliveries') ? <EmailWarning /> : null}
         </div>
       ) : null}
-      <HomeHero roles={person.roles} open={(path) => openPaths.has(path)} />
+      <HomeHero roles={person.roles} open={(path) => openPaths.has(path)} links={links} />
       {blocks.length > 0 ? (
-        blocks.map((block) => <HomeBlock key={block.title} title={block.title} guide={block.guide} cards={block.cards} />)
+        blocks.map((block) => <HomeBlock key={block.title} title={block.title} guide={block.guide} cards={block.cards} rows={!student} />)
       ) : firstLink === undefined ? (
         <EmptyState
           title="No studio areas are open to you yet"
@@ -166,7 +176,6 @@ export default function HomePage() {
           }
         />
       )}
-      {blocks.length > 0 ? <QuickLinks links={links} /> : null}
     </>
   );
 }

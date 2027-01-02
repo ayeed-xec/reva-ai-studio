@@ -93,6 +93,40 @@ async fn preloads_the_lab_files_and_the_model_helper_into_the_browser_notebook()
 }
 
 #[tokio::test]
+async fn serves_the_story_worker_under_the_notebook_policy() -> TestResult {
+    let studio = studio(None, true).await?;
+    let lite = format!("/api/notebooks/lite/{YEAR_ONE}");
+
+    let worker = studio
+        .call(Method::GET, &format!("{lite}/story-worker.js"), None)
+        .await?;
+    let kernel = studio
+        .call(Method::GET, &format!("{lite}/story.py"), None)
+        .await?;
+    let models = studio
+        .call(Method::GET, &format!("{lite}/story-models.js"), None)
+        .await?;
+
+    let header = |name: &str| {
+        worker
+            .headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    assert_eq!(worker.status, StatusCode::OK);
+    assert_eq!(header("content-type"), "text/javascript");
+    assert!(header("content-security-policy").contains("'wasm-unsafe-eval'"));
+    assert!(worker.text.contains("./static/pyodide/pyodide.mjs"));
+    assert_eq!(kernel.status, StatusCode::OK);
+    assert!(kernel.text.contains("def run(code, emit):"));
+    assert_eq!(models.status, StatusCode::OK);
+    assert!(models.text.contains("env.allowRemoteModels = false"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn never_hands_students_the_hidden_checks_or_the_solution() -> TestResult {
     let studio = studio(None, true).await?;
     let lite = format!("/api/notebooks/lite/{YEAR_ONE}");

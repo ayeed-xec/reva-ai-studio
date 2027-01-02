@@ -7,7 +7,7 @@ import { PageHead } from "../../ui/PageHead";
 import { Segmented } from "../../ui/Segmented";
 import { Tabs } from "../../ui/Tabs";
 import { Button } from "../../ui/Button";
-import { Panel } from "../../ui/Panel";
+import { EmptyState } from "../../ui/states";
 import { filtersQuery, type InsightsFilters, type InsightsRole, type Scope } from "./api";
 import {
   AiTab,
@@ -43,12 +43,10 @@ export function indiaDay(offset: number, from: Date = new Date()): string {
   });
 }
 
-function refreshedLabel(at: string | null | undefined): string {
-  if (at === null || at === undefined) {
-    return "The figures have not been worked out yet; the first refresh starts now and takes a few minutes.";
-  }
-  const when = formatDateTime(at);
-  return `Figures as of ${when}, refreshed every 15 minutes.`;
+function freshness(at: string | null | undefined): string {
+  return at === null || at === undefined
+    ? "How the studio is used across roles, batches and models."
+    : `How the studio is used. Figures as of ${formatDateTime(at)}, refreshed every 15 minutes.`;
 }
 
 function Board({ filters }: { filters: InsightsFilters }) {
@@ -72,18 +70,59 @@ function Board({ filters }: { filters: InsightsFilters }) {
     ...values,
   ];
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted">
-        {refreshedLabel(filters.refreshed_at)}{" "}
-        {filters.names_shown
-          ? "You can see people's names."
-          : "People are shown by a pseudonym such as P-3F9A0C1B2D instead of their name. The same person keeps the same pseudonym in every table and period, so you can follow them without knowing who they are. Ask an administrator if you need names."}{" "}
-        Chat contents are never shown.
-      </p>
-      <div className="flex flex-wrap items-end gap-3">
-        <Segmented label="Period" options={periods} value={period} onChange={setPeriod} />
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3 print:hidden">
+        <div className="flex flex-wrap items-center gap-3">
+          <Segmented label="Period" options={periods} value={period} onChange={setPeriod} />
+          <div className="grid min-w-0 flex-1 basis-120 grid-cols-2 gap-3 lg:grid-cols-4">
+            <Select
+              aria-label="Role"
+              value={role}
+              onChange={(event) => {
+                setRole(event.target.value);
+              }}
+              options={choices(
+                "Everyone",
+                filters.roles.map((value) => ({ value, label: roleNames[value] ?? value })),
+              )}
+            />
+            <Select
+              aria-label="Batch"
+              value={cohort}
+              onChange={(event) => {
+                setCohort(event.target.value);
+              }}
+              options={choices(
+                "All batches",
+                filters.cohorts.map((value) => ({ value: value.id, label: value.name })),
+              )}
+            />
+            <Select
+              aria-label="Programme"
+              value={department}
+              onChange={(event) => {
+                setDepartment(event.target.value);
+              }}
+              options={choices(
+                "All programmes",
+                filters.departments.map((value) => ({ value, label: value })),
+              )}
+            />
+            <Select
+              aria-label="Model"
+              value={model}
+              onChange={(event) => {
+                setModel(event.target.value);
+              }}
+              options={choices(
+                "All models",
+                filters.models.map((value) => ({ value, label: value })),
+              )}
+            />
+          </div>
+        </div>
         {period === "custom" ? (
-          <>
+          <div className="grid gap-3 sm:grid-cols-[12rem_12rem]">
             <Field label="From">
               {(control) => (
                 <TextInput
@@ -108,91 +147,28 @@ function Board({ filters }: { filters: InsightsFilters }) {
                 />
               )}
             </Field>
-          </>
+          </div>
         ) : null}
-        <Field label="Role">
-          {(control) => (
-            <Select
-              {...control}
-              value={role}
-              onChange={(event) => {
-                setRole(event.target.value);
-              }}
-              options={choices(
-                "Everyone",
-                filters.roles.map((value) => ({ value, label: roleNames[value] ?? value })),
-              )}
-            />
-          )}
-        </Field>
-        <Field label="Batch">
-          {(control) => (
-            <Select
-              {...control}
-              value={cohort}
-              onChange={(event) => {
-                setCohort(event.target.value);
-              }}
-              options={choices(
-                "All batches",
-                filters.cohorts.map((value) => ({ value: value.id, label: value.name })),
-              )}
-            />
-          )}
-        </Field>
-        <Field label="Programme">
-          {(control) => (
-            <Select
-              {...control}
-              value={department}
-              onChange={(event) => {
-                setDepartment(event.target.value);
-              }}
-              options={choices(
-                "All programmes",
-                filters.departments.map((value) => ({ value, label: value })),
-              )}
-            />
-          )}
-        </Field>
-        <Field label="Model">
-          {(control) => (
-            <Select
-              {...control}
-              value={model}
-              onChange={(event) => {
-                setModel(event.target.value);
-              }}
-              options={choices(
-                "All models",
-                filters.models.map((value) => ({ value, label: value })),
-              )}
-            />
-          )}
-        </Field>
       </div>
-      {filters.refreshed_at === null ? (
-        <Panel title="Working out the figures">
-          <p role="status" className="text-sm text-text">
-            The studio is adding up its figures for the first time. This takes a few minutes; the tables appear here
-            on their own when it is done.
-          </p>
-        </Panel>
-      ) : (
-        <Tabs
-          label="Insights"
-          initial={search.get("tab") ?? undefined}
-          tabs={[
-            { id: "overview", label: "Overview", panel: <OverviewTab scope={scope} /> },
-            { id: "top", label: "Top users", panel: <TopUsersTab scope={scope} /> },
-            { id: "students", label: "Students", panel: <StudentsTab scope={scope} /> },
-            { id: "faculty", label: "Faculty", panel: <FacultyTab scope={scope} /> },
-            { id: "researchers", label: "Researchers", panel: <ResearchersTab scope={scope} /> },
-            { id: "ai", label: "AI usage", panel: <AiTab scope={scope} /> },
-            { id: "summary", label: "Weekly summary", panel: <SummariesTab /> },
-          ]}
-        />
-      )}
+      <Tabs
+        label="Insights"
+        initial={search.get("tab") ?? undefined}
+        tabs={[
+          { id: "overview", label: "Overview", panel: <OverviewTab scope={scope} /> },
+          { id: "top", label: "Top users", panel: <TopUsersTab scope={scope} /> },
+          { id: "students", label: "Students", panel: <StudentsTab scope={scope} /> },
+          { id: "faculty", label: "Faculty", panel: <FacultyTab scope={scope} /> },
+          { id: "researchers", label: "Researchers", panel: <ResearchersTab scope={scope} /> },
+          { id: "ai", label: "AI usage", panel: <AiTab scope={scope} /> },
+          { id: "summary", label: "Weekly summary", panel: <SummariesTab /> },
+        ]}
+      />
+      <p className="max-w-[90ch] text-sm text-muted">
+        {filters.names_shown
+          ? "You can see people's names."
+          : "People are shown by a pseudonym such as P-3F9A0C1B2D. The same person keeps the same pseudonym in every table and period. Ask an administrator if you need names."}{" "}
+        Chat contents are never shown.
+      </p>
     </div>
   );
 }
@@ -203,24 +179,41 @@ export default function InsightsPage() {
     refetchInterval: (query) =>
       query.state.data?.refreshed_at === null ? 20_000 : false,
   });
+  const ready = filters.data !== undefined && filters.data.refreshed_at !== null;
   return (
-    <div className="flex flex-col gap-5">
+    <>
       <PageHead
         title="Insights"
-        subtitle="How the studio is used across roles, batches and models, from figures worked out every 15 minutes."
+        subtitle={freshness(filters.data?.refreshed_at)}
         actions={
-          <Button
-            onClick={() => {
-              window.print();
-            }}
-          >
-            Download this view (PDF)
-          </Button>
+          ready ? (
+            <span className="print:hidden">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  window.print();
+                }}
+              >
+                Download this view (PDF)
+              </Button>
+            </span>
+          ) : undefined
         }
       />
       <QueryStatus query={filters} loading="Loading insights" failure="Insights could not be loaded">
-        {(answer) => <Board filters={answer} />}
+        {(answer) =>
+          answer.refreshed_at === null ? (
+            <div role="status">
+              <EmptyState
+                title="Working out the figures"
+                detail="The studio is adding up its figures for the first time. This takes a few minutes, and they appear here on their own."
+              />
+            </div>
+          ) : (
+            <Board filters={answer} />
+          )
+        }
       </QueryStatus>
-    </div>
+    </>
   );
 }

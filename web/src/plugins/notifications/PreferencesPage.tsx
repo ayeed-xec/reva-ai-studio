@@ -37,7 +37,7 @@ export default function PreferencesPage() {
     <>
       <PageHead
         title="My notifications"
-        subtitle="Choose where REVA AI Studio sends you messages about your labs, grades and bookings, and when it holds them back."
+        subtitle="Where messages reach you, and when they are held back."
       />
       <QueryStatus
         query={preferences}
@@ -45,8 +45,7 @@ export default function PreferencesPage() {
         failure="Your notification settings could not be loaded"
       >
         {(saved) => (
-          <div className="flex flex-col gap-4">
-            <DeliveryCard saved={saved} />
+          <div className="flex flex-col gap-6">
             <Panel title="Where and when">
               <PreferencesForm
                 key={JSON.stringify(saved)}
@@ -58,6 +57,7 @@ export default function PreferencesPage() {
                 }}
               />
             </Panel>
+            <DeliveryCard saved={saved} />
           </div>
         )}
       </QueryStatus>

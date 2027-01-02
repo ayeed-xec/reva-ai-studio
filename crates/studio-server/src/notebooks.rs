@@ -23,7 +23,16 @@ impl LabShelf for PgLabShelf {
         lab: Uuid,
         now: OffsetDateTime,
     ) -> Result<Option<LabNotebook>, ShelfError> {
-        store::open_notebook(&self.pool, lab, now).await
+        store::open_notebook(&self.pool, lab, &[], now).await
+    }
+
+    async fn open_lab_for(
+        &self,
+        lab: Uuid,
+        batches: &[Uuid],
+        now: OffsetDateTime,
+    ) -> Result<Option<LabNotebook>, ShelfError> {
+        store::open_notebook(&self.pool, lab, batches, now).await
     }
 
     async fn batches_taking(&self, lab: Uuid) -> Result<Vec<Uuid>, ShelfError> {

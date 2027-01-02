@@ -51,10 +51,7 @@ export function sendTest(): Promise<Schemas['NotificationTestSent']> {
 export type NotificationInbox = Schemas['NotificationInbox'];
 export type InboxMessage = Schemas['NotificationInboxMessage'];
 
-export const inboxQuery = queryOptions({
-  queryKey: ['notifications', 'inbox'],
-  queryFn: () => answerOf(studioApi.GET('/api/notifications/inbox')),
-});
+export { inboxQuery } from '../../shell/inbox';
 
 export function markRead(id: string): Promise<void> {
   return completed(studioApi.POST('/api/notifications/inbox/{id}/read', { params: { path: { id } } }));

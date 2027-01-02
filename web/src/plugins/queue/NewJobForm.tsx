@@ -1,14 +1,20 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
-import type { Board, NewJob } from './api';
+import { SplitLayout } from '../../ui/SplitLayout';
+import { gpuTimeQuery, isOpenNow, type Board, type Job, type NewJob } from './api';
+import { joinCommand, splitCommand } from './command';
+import { DatasetChoice, slugsIn } from './DatasetChoice';
+import { Summary } from './Summary';
 
 const DEFAULT_HOURS = 8;
 const MAX_FOLDER = 63;
 
 interface NewJobFormProps {
   board: Board;
+  from?: Job | undefined;
   submitting: boolean;
   failure: string | undefined;
   onSubmit: (job: NewJob) => void;
@@ -27,167 +33,203 @@ function range(count: number) {
 }
 
 function sharesAllowedNow(board: Board, now = Date.now()) {
-  const open = board.windows.filter(
-    (window) =>
-      window.state === 'approved' && Date.parse(window.starts_at) <= now && now < Date.parse(window.ends_at),
-  );
+  const open = board.windows.filter((window) => isOpenNow(window, now));
   return Math.min(board.pool_shares, Math.max(1, ...open.map((window) => window.gpu_shares)));
 }
 
-export function NewJobForm({ board, submitting, failure, onSubmit }: NewJobFormProps) {
-  const [name, setName] = useState('');
-  const [command, setCommand] = useState('');
-  const [shares, setShares] = useState('1');
-  const [image, setImage] = useState(board.images.at(0) ?? '');
-  const [hours, setHours] = useState(String(Math.min(DEFAULT_HOURS, board.max_run_hours)));
-  const [folder, setFolder] = useState<string | null>(null);
-  const [datasets, setDatasets] = useState('');
+function folderOf(job: Job, base: string) {
+  return (job.checkpoint_dir.startsWith(base) ? job.checkpoint_dir.slice(base.length) : '').replaceAll('/', '');
+}
+
+function hoursText(minutes: number) {
+  const rest = minutes % 60;
+  return rest === 0 ? `${String(minutes / 60)} h` : `${String(Math.floor(minutes / 60))} h ${String(rest)} min`;
+}
+
+export function NewJobForm({ board, from, submitting, failure, onSubmit }: NewJobFormProps) {
+  const [name, setName] = useState(from?.name ?? '');
+  const [command, setCommand] = useState(from === undefined ? '' : joinCommand(from.command));
+  const [problem, setProblem] = useState<string>();
+  const [shares, setShares] = useState(String(Math.min(from?.gpu_shares ?? 1, sharesAllowedNow(board))));
+  const [image, setImage] = useState(
+    from !== undefined && board.images.includes(from.image) ? from.image : (board.images.at(0) ?? ''),
+  );
+  const [hours, setHours] = useState(String(Math.min(from?.max_run_hours ?? DEFAULT_HOURS, board.max_run_hours)));
+  const [folder, setFolder] = useState<string | null>(
+    from === undefined ? null : folderOf(from, board.checkpoint_base) || null,
+  );
+  const [datasets, setDatasets] = useState(from?.datasets.join(', ') ?? '');
+  const left = useQuery(gpuTimeQuery).data;
+  const needed = Number(shares) * Number(hours) * 60;
+  const short = left !== undefined && needed > left;
   const checkpointFolder = folder ?? folderFor(name);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const split = splitCommand(command.trim());
+    if (split.words === null) {
+      setProblem(split.problem);
+      return;
+    }
     onSubmit({
       name: name.trim(),
       image,
-      command: command.trim().split(/\s+/),
+      command: split.words,
       gpu_shares: Number(shares),
       max_run_hours: Number(hours),
       checkpoint_folder: checkpointFolder,
-      datasets: datasets
-        .split(/[\s,]+/)
-        .map((slug) => slug.trim())
-        .filter((slug) => slug !== ''),
+      datasets: slugsIn(datasets),
     });
   }
 
+  const facts = [
+    { label: 'Job', value: name.trim() === '' ? 'Not named yet' : name.trim() },
+    { label: 'GPU', value: `${shares} × 48 GB` },
+    { label: 'GPU time needed', value: hoursText(needed) },
+    ...(left === undefined ? [] : [{ label: 'GPU time you have', value: hoursText(left) }]),
+    { label: 'Free shares now', value: board.free_shares === null ? 'Not known' : String(board.free_shares) },
+  ];
+
   return (
-    <form aria-label="Queue a training job" onSubmit={submit} className="flex max-w-xl flex-col gap-4">
-      <Field label="Job name" hint="A short name you will recognise, such as resnet-baseline.">
-        {(control) => (
-          <TextInput
-            {...control}
-            required
-            maxLength={80}
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-            }}
-          />
-        )}
-      </Field>
-      <Field label="Command" hint="What starts your training, such as python train.py --epochs 10.">
-        {(control) => (
-          <TextInput
-            {...control}
-            required
-            value={command}
-            onChange={(event) => {
-              setCommand(event.target.value);
-            }}
-          />
-        )}
-      </Field>
-      <Field
-        label="GPU shares"
-        hint="One share is 48 GB of GPU memory. More than one needs approved whole-GPU time at night or at the weekend."
-      >
-        {(control) => (
-          <Select
-            {...control}
-            value={shares}
-            options={range(sharesAllowedNow(board)).map((count) => ({ value: count, label: `${count} × 48 GB` }))}
-            onChange={(event) => {
-              setShares(event.target.value);
-            }}
-          />
-        )}
-      </Field>
-      <p className="rounded-box border border-line bg-side px-3 py-2 text-sm text-text">
-        Your script finds its checkpoint folder in the <span className="font-mono">CHECKPOINT_DIR</span> environment
-        variable. Save checkpoints there and load the newest one when the script starts, so the job continues after a
-        stop or a pause.
-      </p>
-      <Field
-        label="Datasets (optional)"
-        hint="Short names from the Datasets page, separated by commas, such as kannada-reviews. Each one is read-only at /datasets/<name>/ while the job runs."
-      >
-        {(control) => (
-          <TextInput
-            {...control}
-            value={datasets}
-            onChange={(event) => {
-              setDatasets(event.target.value);
-            }}
-          />
-        )}
-      </Field>
-      <details className="flex flex-col gap-3">
-        <summary className="cursor-pointer text-sm font-medium text-ink">More options (the defaults are fine)</summary>
-        <div className="mt-3 flex flex-col gap-4">
-          <Field label="Container image" hint="The software your command runs in.">
-            {(control) => (
-              <Select
-                {...control}
-                value={image}
-                options={board.images.map((option) => ({ value: option, label: option }))}
-                onChange={(event) => {
-                  setImage(event.target.value);
-                }}
-              />
+    <form aria-label="Queue a training job" onSubmit={submit}>
+      <SplitLayout
+        aside={
+          <Summary title="Your job" facts={facts}>
+            <p className="text-sm text-muted">It waits in the queue and starts on its own when a GPU share is free.</p>
+            {short ? (
+              <p role="status" className="text-sm font-medium text-warn">
+                You do not have enough GPU time for this. Lower the time limit, or ask the AI Lab administrators for
+                more.
+              </p>
+            ) : null}
+            {failure === undefined ? null : (
+              <div role="alert" className="flex flex-col gap-1 text-sm font-medium text-err">
+                <p>{failure}</p>
+                {Number(shares) > 1 ? (
+                  <Link to="/experiments/whole-gpu" className="text-action">
+                    Ask for whole-GPU time
+                  </Link>
+                ) : null}
+              </div>
             )}
-          </Field>
-          <Field
-            label="Time limit in hours"
-            hint={`The job is asked to stop, with two minutes to save a checkpoint, after this long. At most ${String(board.max_run_hours)} hours.`}
-          >
-            {(control) => (
-              <TextInput
-                {...control}
-                type="number"
-                min={1}
-                max={board.max_run_hours}
-                required
-                value={hours}
-                onChange={(event) => {
-                  setHours(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-          <Field
-            label="Checkpoint folder"
-            hint={`Saved under ${board.checkpoint_base}${checkpointFolder === '' ? '' : `${checkpointFolder}/`}. Use the same folder again to continue an earlier job.`}
-          >
+            <div className="grid">
+              <Button type="submit" variant="primary" disabled={submitting}>
+                {submitting ? 'Queuing the job' : 'Queue the job'}
+              </Button>
+            </div>
+          </Summary>
+        }
+      >
+        <div className="flex flex-col gap-6">
+          <Field label="Job name" hint="Such as resnet-baseline.">
             {(control) => (
               <TextInput
                 {...control}
                 required
-                maxLength={MAX_FOLDER}
-                pattern="[a-z0-9][a-z0-9_\-]*"
-                value={checkpointFolder}
+                maxLength={80}
+                value={name}
                 onChange={(event) => {
-                  setFolder(event.target.value);
+                  setName(event.target.value);
                 }}
               />
             )}
           </Field>
+          <div className="grid items-start gap-x-5 gap-y-6 sm:grid-cols-2">
+            <Field
+              label="GPU shares"
+              hint="More than one needs approved whole-GPU time."
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  value={shares}
+                  options={range(sharesAllowedNow(board)).map((count) => ({ value: count, label: `${count} × 48 GB` }))}
+                  onChange={(event) => {
+                    setShares(event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+            <Field
+              label="Time limit in hours"
+              hint={`At most ${String(board.max_run_hours)}. Then it gets two minutes to save a checkpoint and stops.`}
+            >
+              {(control) => (
+                <TextInput
+                  {...control}
+                  type="number"
+                  min={1}
+                  max={board.max_run_hours}
+                  required
+                  value={hours}
+                  onChange={(event) => {
+                    setHours(event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+          <Field label="Command" hint="Such as python train.py --epochs 10. Put quotes around words that belong together." error={problem}>
+            {(control) => (
+              <TextInput
+                {...control}
+                required
+                value={command}
+                onChange={(event) => {
+                  setCommand(event.target.value);
+                  setProblem(undefined);
+                }}
+              />
+            )}
+          </Field>
+          <p className="text-sm text-muted">
+            Save checkpoints in the folder named by <code className="font-mono text-text">CHECKPOINT_DIR</code> and load
+            the newest one when your script starts. The job then continues after a stop or a pause.
+          </p>
+          <DatasetChoice value={datasets} onChange={setDatasets} />
+          <details
+            onInvalidCapture={(event) => {
+              const firstInvalid = event.currentTarget.closest('form')?.querySelector('input:invalid') ?? null;
+              if (event.currentTarget.contains(firstInvalid)) event.currentTarget.open = true;
+            }}
+          >
+            <summary className="cursor-pointer text-sm font-medium text-ink">More options</summary>
+            <div className="mt-5 flex flex-col gap-6">
+              <div>
+                <Field label="Container image" hint="The software your command runs in.">
+                  {(control) => (
+                    <Select
+                      {...control}
+                      value={image}
+                      options={board.images.map((option) => ({ value: option, label: option }))}
+                      onChange={(event) => {
+                        setImage(event.target.value);
+                      }}
+                    />
+                  )}
+                </Field>
+              </div>
+              <Field
+                label="Checkpoint folder"
+                hint={`Saved under ${board.checkpoint_base}${checkpointFolder === '' ? '' : `${checkpointFolder}/`}. Use the same folder again to continue an earlier job.`}
+              >
+                {(control) => (
+                  <TextInput
+                    {...control}
+                    required
+                    maxLength={MAX_FOLDER}
+                    pattern="[a-z0-9][a-z0-9_\-]*"
+                    value={checkpointFolder}
+                    onChange={(event) => {
+                      setFolder(event.target.value);
+                    }}
+                  />
+                )}
+              </Field>
+            </div>
+          </details>
         </div>
-      </details>
-      {failure === undefined ? null : (
-        <div role="alert" className="flex flex-col gap-1 text-sm font-medium text-err">
-          <p>{failure}</p>
-          {Number(shares) > 1 ? (
-            <Link to="/experiments/whole-gpu" className="text-action">
-              Ask for whole-GPU time
-            </Link>
-          ) : null}
-        </div>
-      )}
-      <div>
-        <Button type="submit" variant="primary" disabled={submitting}>
-          {submitting ? 'Queuing the job' : 'Queue the job'}
-        </Button>
-      </div>
+      </SplitLayout>
     </form>
   );
 }

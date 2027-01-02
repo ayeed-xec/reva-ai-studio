@@ -150,6 +150,7 @@ pub async fn booked_between(
 pub async fn open_notebook(
     pool: &PgPool,
     lab: Uuid,
+    batches: &[Uuid],
     now: OffsetDateTime,
 ) -> Result<Option<LabNotebook>, ShelfError> {
     let row = sqlx::query(
@@ -165,10 +166,13 @@ pub async fn open_notebook(
          LEFT JOIN labs_library_versions lv \
          ON lv.library_id = l.library_id AND lv.version = l.library_version \
          WHERE a.lab_id = $1 AND a.opens_at <= $2 \
+         AND (a.cohort_id = ANY($3) OR NOT EXISTS ( \
+         SELECT 1 FROM labs_assignments own WHERE own.lab_id = $1 AND own.cohort_id = ANY($3))) \
          ORDER BY a.opens_at DESC LIMIT 1",
     )
     .bind(lab)
     .bind(now)
+    .bind(batches)
     .fetch_optional(pool)
     .await
     .map_err(|error| ShelfError(error.to_string()))?;

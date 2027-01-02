@@ -1,22 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Button } from "../../ui/Button";
 import { Field, TextInput } from "../../ui/Field";
-import { Panel } from "../../ui/Panel";
-import { Pill } from "../../ui/Pill";
 import { useToasts } from "../../ui/toasts";
 import {
-  checkConnection,
   connectionsQuery,
   formatMoment,
-  originLabels,
+  originNote,
   saveConnection,
   type ConnectionCard as Card,
   type ConnectionName,
 } from "./api";
+import { ConnectionActions } from "./ConnectionActions";
+import { ConnectionRow } from "./ConnectionRow";
+import { problemOf, type CheckState } from "./useConnectionChecks";
+import { useUnsaved } from "../../shell/unsaved";
 
 interface Copy {
   title: string;
+  purpose: string;
   address: string;
   addressHint: string;
   token: string;
@@ -25,31 +26,36 @@ interface Copy {
 const copy: Record<ConnectionName, Copy> = {
   cluster: {
     title: "Cluster",
+    purpose: "Runs notebooks and GPU work.",
     address: "Rancher address",
-    addressHint: "The Rancher server, such as https://rancher.example.edu.",
+    addressHint: "Such as https://rancher.example.edu.",
     token: "Rancher API token",
   },
   student_router: {
     title: "Class model router",
+    purpose: "Serves the models used in classes.",
     address: "Router address",
-    addressHint: "The router that serves class models, ending in /v1.",
+    addressHint: "Ends in /v1.",
     token: "Router API key",
   },
   researcher_router: {
     title: "Researcher model router",
+    purpose: "Serves the models used in research.",
     address: "Router address",
     addressHint:
-      "The router that serves researcher models, ending in /v1. Needs the class model router too.",
+      "Ends in /v1. Needs the class model router too.",
     token: "Router API key",
   },
   prometheus: {
     title: "Prometheus",
+    purpose: "Supplies GPU and service metrics.",
     address: "Prometheus address",
-    addressHint: "Where GPU and service metrics are read from.",
+    addressHint: "Such as https://prometheus.example.edu.",
     token: "Prometheus token",
   },
   alertmanager: {
     title: "Alertmanager",
+    purpose: "Supplies the alerts administrators see.",
     address: "Alert service",
     addressHint:
       "Inside the cluster, written as namespace/service:port. Reached through the cluster connection.",
@@ -57,9 +63,10 @@ const copy: Record<ConnectionName, Copy> = {
   },
   hugging_face: {
     title: "Hugging Face",
+    purpose: "Lets the cluster download gated models.",
     address: "Hugging Face address",
     addressHint:
-      "https://huggingface.co. The token lets the cluster download gated models; it is used at once.",
+      "Usually https://huggingface.co.",
     token: "Hugging Face access token (read only)",
   },
 };
@@ -73,12 +80,19 @@ function tokenHint(card: Card): string {
     return `Set on ${formatMoment(token.set.set_at)} by ${token.set.set_by}. Leave empty to keep it.`;
   }
   if (token.from === "file") {
-    return "Read from a file named in the server configuration file (ask IT to change it). Paste a token here to replace it.";
+    return "Read from a file named in the server configuration file. Paste a token here to replace it.";
   }
-  return "Not set yet. It is stored encrypted and never shown again.";
+  return "Stored encrypted and never shown again.";
 }
 
-export function ConnectionCard({ card }: { card: Card }) {
+interface ConnectionCardProps {
+  card: Card;
+  check: CheckState;
+  onCheck: () => void;
+  onSaved: () => void;
+}
+
+function ConnectionForm({ card, check, onCheck, onSaved }: ConnectionCardProps) {
   const words = copy[card.connection];
   const queryClient = useQueryClient();
   const showToast = useToasts((state) => state.show);
@@ -92,6 +106,7 @@ export function ConnectionCard({ card }: { card: Card }) {
       }),
     onSuccess: () => {
       setToken("");
+      onSaved();
       showToast(
         `${words.title} saved and in use.`,
         "ok",
@@ -101,30 +116,21 @@ export function ConnectionCard({ card }: { card: Card }) {
       });
     },
   });
-  const check = useMutation({
-    mutationFn: () => checkConnection(card.connection),
-  });
+  const edited = address !== (card.address ?? "") || token !== "";
+  useUnsaved(edited);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    check.reset();
     save.mutate();
   }
 
   return (
-    <Panel
-      title={words.title}
-      actions={
-        <Pill tone={card.address_from === "missing" ? "warn" : "info"}>
-          {originLabels[card.address_from]}
-        </Pill>
-      }
+    <form
+      aria-label={`${words.title} connection`}
+      onSubmit={submit}
+      className="flex flex-col gap-6"
     >
-      <form
-        aria-label={`${words.title} connection`}
-        onSubmit={submit}
-        className="flex flex-col gap-3"
-      >
+      <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
         <Field label={words.address} hint={words.addressHint}>
           {(control) => (
             <TextInput
@@ -154,39 +160,46 @@ export function ConnectionCard({ card }: { card: Card }) {
             )}
           </Field>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="primary" disabled={save.isPending}>
-            {save.isPending ? "Saving" : "Save"}
-          </Button>
-          <Button
-            disabled={check.isPending || card.address_from === "missing"}
-            onClick={() => {
-              check.mutate();
-            }}
-          >
-            {check.isPending ? "Checking" : "Check connection"}
-          </Button>
-        </div>
-        {check.data === undefined ? null : (
-          <p
-            role="status"
-            className={`text-sm font-medium ${check.data.connected ? "text-ok" : "text-err"}`}
-          >
-            {check.data.message}
-          </p>
-        )}
-        {[save.error, check.error].map((error) =>
-          error === null ? null : (
-            <p
-              key={error.message}
-              role="alert"
-              className="text-sm font-medium text-err"
-            >
-              {error.message}
-            </p>
-          ),
-        )}
-      </form>
-    </Panel>
+      </div>
+      <p className="text-sm text-muted">
+        Saving tests the new values first. If the test fails, nothing changes.
+      </p>
+      <ConnectionActions
+        note={originNote(card.address_from, card.saved)}
+        edited={edited}
+        saving={save.isPending}
+        canCheck={card.address_from !== "missing"}
+        onCheck={onCheck}
+        check={check}
+        failure={save.error}
+      />
+    </form>
+  );
+}
+
+function statusOf(card: Card, check: CheckState) {
+  if (card.address_from === "missing") {
+    return { label: "Not set", tone: "neutral" } as const;
+  }
+  if (problemOf(check) !== null) {
+    return { label: "Problem", tone: "err" } as const;
+  }
+  return check.result === undefined
+    ? ({ label: "Set", tone: "neutral" } as const)
+    : ({ label: "Connected", tone: "ok" } as const);
+}
+
+export function ConnectionCard(props: ConnectionCardProps) {
+  const { card, check } = props;
+  const words = copy[card.connection];
+  return (
+    <ConnectionRow
+      title={words.title}
+      purpose={words.purpose}
+      status={statusOf(card, check)}
+      problem={problemOf(check)}
+    >
+      <ConnectionForm key={card.saved?.saved_at ?? "file"} {...props} />
+    </ConnectionRow>
   );
 }

@@ -1271,3 +1271,76 @@ async fn a_cancelled_lab_leaves_no_next_turn() -> TestResult {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_gpu_lab_waits_for_an_administrator_while_no_gpu_is_set_up() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    sqlx::query("UPDATE planner_gpus SET in_service = false")
+        .execute(pool)
+        .await?;
+    let empty = batch(pool, &[]).await?;
+    let full = batch(pool, &students(pool, 2).await?).await?;
+    let gpu_lab = lab(pool, world.admin.id, 20, Some(4_000)).await?;
+
+    for (cohort, time) in [
+        (empty, "2027-01-05T04:00:00Z"),
+        (full, "2027-01-06T04:00:00Z"),
+    ] {
+        let booked = service::book_lab(
+            ctx(pool),
+            world.admin,
+            &request(cohort, gpu_lab, time, 120),
+            now(),
+        )
+        .await?;
+        assert!(
+            matches!(&booked.decision, Decision::NeedsAdmin { reason } if reason.contains("no GPU is set up")),
+            "{:?}",
+            booked.decision
+        );
+        assert_eq!(booked.reservations[0].state, State::Requested);
+        let approved = service::decide(
+            ctx(pool),
+            world.admin,
+            booked.reservations[0].id,
+            &DecideRequest {
+                approve: true,
+                reason: String::new(),
+                override_blocks: false,
+            },
+            now(),
+        )
+        .await;
+        assert!(matches!(approved, Err(PlannerError::Conflict(_))));
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_lab_cannot_be_booked_for_a_time_that_has_passed() -> TestResult {
+    let world = world().await?;
+    let pool = world.pool();
+    let class = batch(pool, &students(pool, 2).await?).await?;
+    let cpu_lab = lab(pool, world.admin.id, 20, None).await?;
+    let wanted = request(class, cpu_lab, "2027-01-05T04:00:00Z", 120);
+
+    let late = wanted.starts_at + time::Duration::minutes(6);
+    let previewed = service::preview(ctx(pool), world.admin, &wanted, late).await;
+    let booked = service::book_lab(ctx(pool), world.admin, &wanted, late).await;
+    let just_started = service::book_lab(
+        ctx(pool),
+        world.admin,
+        &wanted,
+        wanted.starts_at + time::Duration::minutes(2),
+    )
+    .await;
+
+    assert!(matches!(previewed, Err(PlannerError::Invalid(_))));
+    assert!(
+        matches!(&booked, Err(PlannerError::Invalid(why)) if why.contains("already passed")),
+        "{booked:?}"
+    );
+    assert!(just_started.is_ok(), "{just_started:?}");
+    Ok(())
+}

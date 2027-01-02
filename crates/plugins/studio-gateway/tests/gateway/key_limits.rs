@@ -302,13 +302,11 @@ async fn a_students_keys_pause_inside_their_restricted_lab_and_work_again_after_
 
     assert_eq!(paused.status, StatusCode::FORBIDDEN, "{}", paused.text);
     assert_eq!(code(&paused)?, "key_paused_in_lab");
-    let local = ends_at.to_offset(UtcOffset::from_hms(5, 30, 0)?);
     assert_eq!(
         message(&paused)?,
         format!(
-            "Your access keys are paused while your lab \"Linear regression\" is running, because it allows only hints or no AI help. Use the AI help inside the lab instead. Your keys work again when the lab ends at {:02}:{:02} India time.",
-            local.hour(),
-            local.minute()
+            "Your access keys are paused while your lab \"Linear regression\" is running, because it allows only hints or no AI help. Use the AI help inside the lab instead. Your keys work again when the lab ends at {}.",
+            studio_plugin::studio_date_time(ends_at)
         )
     );
     assert_eq!(

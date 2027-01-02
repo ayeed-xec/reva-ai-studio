@@ -51,26 +51,110 @@ const kannadaNews: AssignedLab = {
 
 describe('lab list', () => {
   it('lists_each_open_lab_with_its_due_date_and_a_way_to_open_the_notebook', async () => {
-    server.use(serveApi('/api/labs/assigned', { labs: [tinyCnn, kannadaNews] }));
+    server.use(
+      serveApi('/api/labs/assigned', { labs: [tinyCnn, kannadaNews] }),
+      serveApi(`/api/labs/assigned/${kannadaNews.assignment_id}`, {
+        lab: kannadaNews,
+        summary: 'Sort headlines by topic.',
+        manifest: { rung: 'class_model', runtime: 'browser', memory_mb: null, input_tokens: 512, output_tokens: 128 },
+        files: [],
+        experiments: [],
+        changes: null,
+      }),
+    );
     renderStudio({ plugins, nav: studentNav, path: '/labs' });
 
-    const table = await screen.findByRole('table', { name: 'Open labs' });
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows[0]).toHaveTextContent('Tiny CNN');
-    expect(rows[0]).toHaveTextContent('G09');
-    expect(rows[0]).toHaveTextContent('Mon, 18 Jan');
-    expect(rows[0]).toHaveTextContent('Year 3 Batch 1');
-    expect(rows[0]).toHaveTextContent('Submitted');
-    expect(rows[1]).toHaveTextContent('Not started');
-    expect(within(rows[0] ?? table).getByRole('link', { name: /^Tiny CNN/ })).toHaveAttribute(
+    const next = await screen.findByRole('region', { name: 'Up next' });
+    expect(next).toHaveTextContent('Kannada news classification');
+    expect(await within(next).findByText('Sort headlines by topic.')).toBeInTheDocument();
+    const handedIn = screen.getByRole('list', { name: 'Handed in' });
+    expect(handedIn).toHaveTextContent('Mon, 18 Jan');
+    expect(handedIn).toHaveTextContent('Submitted');
+    expect(within(handedIn).getByRole('link', { name: /^Tiny CNN/ })).toHaveAttribute(
       'href',
       `/labs/${tinyCnn.assignment_id}`,
     );
-    expect(within(rows[0] ?? table).getByRole('link', { name: 'Open notebook for Tiny CNN' })).toHaveAttribute(
+    expect(within(handedIn).getByRole('link', { name: 'Open notebook for Tiny CNN' })).toHaveAttribute(
       'href',
       `/notebooks/${tinyCnn.lab_id}`,
     );
-    expect(within(rows[1] ?? table).getByRole('link', { name: 'Open notebook for Kannada news classification' })).toBeInTheDocument();
+    expect(within(next).getByRole('link', { name: 'Open notebook for Kannada news classification' })).toBeInTheDocument();
+  });
+
+  it('puts_the_lab_due_next_first_when_an_older_one_was_missed', async () => {
+    const missed = { ...kannadaNews, assignment_id: '00000000-0000-7000-8000-000000000301', title: 'Missed lab', due_at: '2020-01-01T04:00:00Z' };
+    const coming = { ...kannadaNews, assignment_id: '00000000-0000-7000-8000-000000000302', title: 'Coming lab', due_at: '2099-01-01T04:00:00Z' };
+    server.use(serveApi('/api/labs/assigned', { labs: [missed, coming] }));
+    renderStudio({ plugins, nav: studentNav, path: '/labs' });
+
+    expect(await screen.findByRole('region', { name: 'Up next' })).toHaveTextContent('Coming lab');
+    expect(screen.getByText('Past due')).toBeInTheDocument();
+  });
+
+  it('finds_a_lab_by_a_word_in_its_title', async () => {
+    const many = Array.from({ length: 7 }, (_, place) => ({
+      ...tinyCnn,
+      assignment_id: `00000000-0000-7000-8000-00000000010${String(place)}`,
+      title: `Lab ${String(place)}`,
+    }));
+    server.use(serveApi('/api/labs/assigned', { labs: [...many, { ...kannadaNews, status: 'submitted' }] }));
+    const { user } = renderStudio({ plugins, nav: studentNav, path: '/labs' });
+
+    await user.type(await screen.findByRole('searchbox', { name: 'Search your labs' }), 'kannada');
+
+    const found = within(screen.getByRole('list', { name: '1 lab' }));
+    expect(found.getByRole('link', { name: 'Kannada news classification' })).toBeInTheDocument();
+    expect(found.queryByRole('link', { name: 'Lab 1' })).not.toBeInTheDocument();
+  });
+
+  it('puts_the_core_course_in_order_and_groups_the_rest_by_subject', async () => {
+    const slugs = ['C03', 'G25', 'C01', 'G18', 'C05', 'C02'];
+    server.use(
+      serveApi('/api/labs/assigned', {
+        labs: slugs.map((slug, place) => ({
+          ...kannadaNews,
+          slug,
+          title: `Story ${slug}`,
+          assignment_id: `00000000-0000-7000-8000-00000000020${String(place)}`,
+          status: slug === 'C05' ? ('submitted' as const) : ('not_started' as const),
+        })),
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path: '/labs' });
+
+    expect(await screen.findByRole('region', { name: 'Up next' })).toHaveTextContent('Story C01');
+    const course = screen.getByRole('region', { name: 'Core course' });
+    expect(within(course).getAllByRole('link', { name: /^Story/ }).map((link) => link.textContent)).toEqual([
+      'Story C05',
+      'Story C01',
+      'Story C02',
+      'Story G25',
+    ]);
+    expect(course).toHaveTextContent('1 of 4 handed in');
+    expect(course).toHaveTextContent('Predict industrial equipment failures');
+    expect(screen.getByRole('list', { name: 'Machine learning' })).toHaveTextContent('Story C03');
+    expect(screen.getByRole('list', { name: 'Generative AI' })).toHaveTextContent('Story G18');
+  });
+
+  it('narrows_a_long_list_to_one_subject', async () => {
+    const slugs = ['C03', 'C04', 'C06', 'C07', 'C08', 'G21', 'G24'];
+    server.use(
+      serveApi('/api/labs/assigned', {
+        labs: slugs.map((slug, place) => ({
+          ...kannadaNews,
+          slug,
+          title: `Story ${slug}`,
+          assignment_id: `00000000-0000-7000-8000-00000000030${String(place)}`,
+        })),
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: studentNav, path: '/labs' });
+
+    await user.click(await screen.findByRole('radio', { name: 'AI agents' }));
+
+    const found = screen.getByRole('list', { name: '2 labs' });
+    expect(found).toHaveTextContent('Story G21');
+    expect(found).not.toHaveTextContent('Story C03');
   });
 
   it('shows_loading_while_the_labs_are_fetched', async () => {
@@ -120,17 +204,17 @@ describe('lab page', () => {
     );
     renderStudio({ plugins, nav: studentNav, path });
 
-    expect(await screen.findByRole('heading', { name: 'G09 · Tiny CNN' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Tiny CNN' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open notebook' })).toHaveAttribute('href', `/notebooks/${tinyCnn.lab_id}`);
-    expect(screen.getByRole('link', { name: 'Submit my work' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'See my submission' })).toHaveAttribute(
       'href',
       `/grading/assignments/${tinyCnn.assignment_id}`,
     );
-    expect(screen.getByText(/1 Open the notebook. 2 Work through it. 3 Submit it for grading./)).toBeInTheDocument();
-    expect(screen.getByText(/You do not need a key/)).toBeInTheDocument();
+    expect(screen.getByText('Customer feedback transformer sentiment')).toBeInTheDocument();
+    expect(screen.getByText('CPU')).toBeInTheDocument();
     expect(screen.queryByText('1024 MB')).not.toBeInTheDocument();
     expect(screen.queryByText(/tokens in/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Run this lab in class: Y3 Batch 1/)).toBeInTheDocument();
+    expect(screen.getByText(/^Y3 Batch 1/)).toBeInTheDocument();
     const files = screen.getByRole('list', { name: 'Lab files' });
     expect(within(files).getByRole('link', { name: 'Download notebook.ipynb' })).toHaveAttribute(
       'href',

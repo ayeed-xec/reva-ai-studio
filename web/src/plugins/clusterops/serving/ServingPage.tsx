@@ -6,11 +6,13 @@ import { Button, ButtonLink } from '../../../ui/Button';
 import { PageHead } from '../../../ui/PageHead';
 import { Panel } from '../../../ui/Panel';
 import { Pill } from '../../../ui/Pill';
-import { Table } from '../../../ui/Table';
-import { EmptyState } from '../../../ui/states';
+import { formatDateTime } from '../../../ui/formatDate';
 import { ChangePanel } from '../actions/ChangePanel';
 import { servingQuery, type ClusterAction, type ClusterEngine, type ClusterTier } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { InView } from '../InView';
+import { Notice } from '../Notice';
+import { Row, Rows } from '../Rows';
 import { ChangeProgress } from './ChangeProgress';
 import { AddForm, SettingsForm, SwitchForm, type AddPrefill } from './EngineForms';
 
@@ -55,36 +57,54 @@ export default function ServingPage() {
   const review = (action: ClusterAction) => {
     setOpen({ form: 'review', action });
   };
+  const formKey = open === null ? 'asked' : open.form;
+  const form = openForm();
+
+  function openForm() {
+    if (open === null) {
+      return askedTier === undefined || asked === null ? null : (
+        <AddForm tier={askedTier} prefill={asked.prefill} onReview={review} onCancel={close} />
+      );
+    }
+    switch (open.form) {
+      case 'review':
+        return <ChangePanel action={open.action} onClose={close} />;
+      case 'switch':
+        return (
+          <SwitchForm
+            key={open.engine.name}
+            engine={open.engine}
+            {...(asked !== null && open.tier === asked.tier
+              ? { initial: { modelUrl: asked.prefill.modelUrl, servedName: asked.prefill.servedName } }
+              : {})}
+            onReview={review}
+            onCancel={close}
+          />
+        );
+      case 'settings':
+        return <SettingsForm key={open.engine.name} engine={open.engine} onReview={review} onCancel={close} />;
+      case 'add':
+        return <AddForm key={open.tier.name} tier={open.tier} onReview={review} onCancel={close} />;
+    }
+  }
+
   return (
     <>
       <PageHead
-        title="Change the models people chat with"
-        subtitle="Each tier (Students, Researchers) serves its models through engines. Switch an engine to another model, add or remove one, or change its settings. Changes that take several steps run one step at a time and show where they are."
+        title="Model serving"
+        subtitle="The models people chat with. Each tier serves them through its engines."
       />
       <ConsoleLinks />
-      {open?.form === 'review' ? <ChangePanel action={open.action} onClose={close} /> : null}
-      {open?.form === 'switch' ? (
-        <SwitchForm
-          engine={open.engine}
-          {...(asked !== null && open.tier === asked.tier ? { initial: { modelUrl: asked.prefill.modelUrl, servedName: asked.prefill.servedName } } : {})}
-          onReview={review}
-          onCancel={close}
-        />
-      ) : null}
-      {open?.form === 'settings' ? <SettingsForm engine={open.engine} onReview={review} onCancel={close} /> : null}
-      {open?.form === 'add' ? <AddForm tier={open.tier} onReview={review} onCancel={close} /> : null}
-      {askedTier === undefined || asked === null ? null : (
-        <AddForm tier={askedTier} prefill={asked.prefill} onReview={review} onCancel={close} />
-      )}
+      {form === null ? null : <InView key={formKey}>{form}</InView>}
       <QueryStatus query={serving} loading="Loading the serving tiers" failure="The serving tiers could not be loaded">
         {(found) => (
           <>
             {found.checks
               .filter((check) => !check.ok)
               .map((check) => (
-                <p key={check.label} role="alert" className="text-sm font-medium text-err">
+                <Notice key={check.label} tone="err" role="alert">
                   {check.detail}
-                </p>
+                </Notice>
               ))}
             {found.changes
               .filter((change) => change.state === 'running' || change.state === 'stopped')
@@ -104,6 +124,72 @@ export default function ServingPage() {
   );
 }
 
+function EngineRow({
+  engine,
+  tier,
+  setOpen,
+}: {
+  engine: ClusterEngine;
+  tier: ClusterTier;
+  setOpen: (open: Open) => void;
+}) {
+  return (
+    <Row
+      title={engine.served_name ?? engine.model_url ?? 'Not set'}
+      code={engine.name}
+      status={
+        <>
+          {health(engine.ready, engine.running ? 1 : 0)}
+          {engine.embedding ? <Pill tone="info">Embedding</Pill> : null}
+        </>
+      }
+      facts={
+        <>
+          <span className="block">{`Tool calling: ${engine.tool_parser ?? 'Off'}`}</span>
+          {engine.gpu_memory_percent === null ? null : `GPU memory: ${String(engine.gpu_memory_percent)} %`}
+        </>
+      }
+      actions={
+        <>
+          <Button
+            size="sm"
+            onClick={() => {
+              setOpen({ form: 'switch', engine, tier: tier.name });
+            }}
+          >
+            Switch model
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              setOpen({ form: 'settings', engine, tier: tier.name });
+            }}
+          >
+            Settings
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              setOpen({ form: 'review', action: { kind: 'scale_engine', engine: engine.name, running: !engine.running } });
+            }}
+          >
+            {engine.running ? 'Stop' : 'Start'}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setOpen({ form: 'review', action: { kind: 'remove_engine', engine: engine.name } });
+            }}
+          >
+            Remove
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
 function TierPanel({
   tier,
   namespace,
@@ -113,82 +199,14 @@ function TierPanel({
   namespace: string;
   setOpen: (open: Open) => void;
 }) {
-  const engineColumns = [
-    { header: 'Engine', cell: (engine: ClusterEngine) => engine.name },
-    {
-      header: 'Model people see',
-      cell: (engine: ClusterEngine) => (
-        <span className="flex flex-wrap items-center gap-2">
-          {engine.served_name ?? engine.model_url ?? 'Not set'}
-          {engine.embedding ? <Pill tone="info">Embedding</Pill> : null}
-        </span>
-      ),
-    },
-    {
-      header: 'Health',
-      cell: (engine: ClusterEngine) => health(engine.ready, engine.running ? 1 : 0),
-    },
-    {
-      header: 'Tool calling',
-      cell: (engine: ClusterEngine) => engine.tool_parser ?? 'Off',
-    },
-    {
-      header: 'GPU memory',
-      cell: (engine: ClusterEngine) =>
-        engine.gpu_memory_percent === null ? '' : `${String(engine.gpu_memory_percent)} %`,
-      numeric: true,
-    },
-    {
-      header: 'Change',
-      cell: (engine: ClusterEngine) => (
-        <div className="flex flex-wrap gap-1">
-          <Button
-            onClick={() => {
-              setOpen({ form: 'switch', engine, tier: tier.name });
-            }}
-          >
-            Switch model
-          </Button>
-          <Button
-            onClick={() => {
-              setOpen({ form: 'settings', engine, tier: tier.name });
-            }}
-          >
-            Settings
-          </Button>
-          <Button
-            onClick={() => {
-              setOpen({
-                form: 'review',
-                action: {
-                  kind: 'scale_engine',
-                  engine: engine.name,
-                  running: !engine.running,
-                },
-              });
-            }}
-          >
-            {engine.running ? 'Stop' : 'Start'}
-          </Button>
-          <Button
-            onClick={() => {
-              setOpen({
-                form: 'review',
-                action: { kind: 'remove_engine', engine: engine.name },
-              });
-            }}
-          >
-            Remove
-          </Button>
-        </div>
-      ),
-    },
-  ];
   return (
     <Panel
-      title={`${tier.people} tier (${tier.name})`}
+      title={`${tier.people} tier`}
+      flush
       actions={
-        tier.engines.length === 0 ? null : (
+        tier.engines.length === 0 ? (
+          <ButtonLink to="/clusterops/runbooks">Open the runbooks</ButtonLink>
+        ) : (
           <Button
             onClick={() => {
               setOpen({ form: 'add', tier });
@@ -199,22 +217,37 @@ function TierPanel({
         )
       }
     >
-      <div className="flex flex-col gap-3">
-        <ul className="flex flex-wrap gap-3 text-sm">
+      {tier.engines.length === 0 ? (
+        <p className="max-w-[72ch] px-6 pb-4 text-sm text-muted">
+          This tier serves no model yet. Its first engine is set up once with the runbook Set up a model serving tier.
+          After that, add, switch and tune engines here.
+        </p>
+      ) : (
+        <Rows label={`Engines of the ${tier.name} tier`}>
+          {tier.engines.map((engine) => (
+            <EngineRow key={engine.name} engine={engine} tier={tier} setOpen={setOpen} />
+          ))}
+        </Rows>
+      )}
+      {tier.parts.length === 0 ? null : (
+        <ul
+          aria-label={`Parts of the ${tier.name} tier`}
+          className="mx-6 mt-2 mb-4 flex flex-wrap items-center gap-x-10 gap-y-4 border-t border-line/70 pt-5 text-sm"
+        >
           {tier.parts.map((part) => (
-            <li key={part.name} className="flex items-center gap-2">
-              {`${part.role} (${part.name})`}
+            <li key={part.name} className="flex flex-wrap items-center gap-3">
+              <span className="flex flex-col">
+                <span className="text-ink">{part.role}</span>
+                <span className="font-mono text-xs text-muted">{part.name}</span>
+              </span>
               {health(part.ready, part.wanted)}
               {part.role === 'Router' && part.wanted !== null ? (
                 <Button
+                  size="sm"
                   onClick={() => {
                     setOpen({
                       form: 'review',
-                      action: {
-                        kind: 'restart_service',
-                        namespace,
-                        service: part.name,
-                      },
+                      action: { kind: 'restart_service', namespace, service: part.name },
                     });
                   }}
                 >
@@ -224,25 +257,7 @@ function TierPanel({
             </li>
           ))}
         </ul>
-        {tier.engines.length === 0 ? (
-          <EmptyState
-            title="This tier serves no model yet"
-            detail="The first engine of a tier is set up once with the runbook Set up a model serving tier. After that, add, switch and tune engines here."
-            action={
-              <ButtonLink variant="primary" to="/clusterops/runbooks">
-                Open the runbooks
-              </ButtonLink>
-            }
-          />
-        ) : (
-          <Table
-            caption={`Engines of the ${tier.name} tier`}
-            columns={engineColumns}
-            rows={tier.engines}
-            rowKey={(engine) => engine.name}
-          />
-        )}
-      </div>
+      )}
     </Panel>
   );
 }
@@ -252,12 +267,12 @@ function RecentChanges({ changes }: { changes: { id: string; engine: string; not
     return null;
   }
   return (
-    <Panel title="Recent serving changes">
-      <ul className="flex flex-col gap-1 text-sm">
+    <Panel title="Recent serving changes" flush>
+      <Rows label="Recent serving changes">
         {changes.map((change) => (
-          <li key={change.id}>{`${change.last_at.slice(0, 16).replace('T', ' ')} ${change.engine}: ${change.note}`}</li>
+          <Row key={change.id} title={change.note} code={change.engine} facts={formatDateTime(change.last_at)} />
         ))}
-      </ul>
+      </Rows>
     </Panel>
   );
 }

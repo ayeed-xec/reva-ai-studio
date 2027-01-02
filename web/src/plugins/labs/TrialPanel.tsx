@@ -77,7 +77,7 @@ function Experiments({ trial }: { trial: LabTrial }) {
           cell: (experiment) =>
             experiment.outcome === 'checked' ? <Pill tone="ok">Checked</Pill> : <Pill tone="warn">{trialStateLabels[experiment.outcome]}</Pill>,
         },
-        { header: 'Seconds', numeric: true, cell: (experiment) => (experiment.seconds === null ? '—' : String(experiment.seconds)) },
+        { header: 'Seconds', numeric: true, cell: (experiment) => (experiment.seconds === null ? 'Not timed' : String(experiment.seconds)) },
         {
           header: 'Peak GPU memory',
           cell: (experiment) =>
@@ -129,7 +129,7 @@ function Running({ source, trial }: { source: TrialSource; trial: string }) {
   );
 }
 
-export function TrialPanel({ source }: { source: TrialSource }) {
+export function TrialPanel({ source, primary = false }: { source: TrialSource; primary?: boolean }) {
   const [trial, setTrial] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
@@ -149,7 +149,7 @@ export function TrialPanel({ source }: { source: TrialSource }) {
       title="Try this lab"
       actions={
         <Button
-          variant="primary"
+          variant={primary ? 'primary' : 'secondary'}
           disabled={start.isPending}
           onClick={() => {
             start.mutate();
@@ -161,8 +161,8 @@ export function TrialPanel({ source }: { source: TrialSource }) {
     >
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted">
-          Open the lab exactly as students will, and run the solution against the hidden checks with the grader. Trial
-          runs are never counted as grades and never appear in reports. The lab history records who ran each trial.
+          Opens the lab as students will see it and runs the solution against the hidden checks. Trials are never counted as grades and never appear in reports. The
+          history records who ran each one.
         </p>
         {trial === null ? null : <Running source={source} trial={trial} />}
       </div>
@@ -176,7 +176,7 @@ export function TrialHistory({ trials }: { trials: readonly LabTrialEntry[] }) {
   }
   return (
     <Panel title="Trial runs">
-      <ul className="flex flex-col gap-1 text-sm">
+      <ul className="flex flex-col gap-2 text-sm text-text">
         {trials.map((entry, index) => (
           <li key={String(index)}>
             {`Version ${String(entry.version)}, tried by ${entry.by ?? 'someone no longer in the studio'} ${formatMoment(entry.at)}: ${trialStateLabels[entry.state].toLowerCase()}`}

@@ -29,6 +29,13 @@ beforeEach(() => {
   server.use(...settingsHandlers);
 });
 
+type User = ReturnType<typeof renderStudio>["user"];
+
+async function openConnection(user: User, title: string) {
+  await user.click(await screen.findByRole("button", { name: `Edit ${title}` }));
+  return screen.findByRole("form", { name: `${title} connection` });
+}
+
 function serveSignIn(view: SignInSettingsView) {
   server.use(http.get("*/api/settings/sign-in", () => HttpResponse.json(view)));
 }
@@ -175,6 +182,9 @@ describe("sign-in settings", () => {
       }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Turn on" }));
+    await user.click(
+      screen.getByRole("button", { name: "Turn on for everyone" }),
+    );
 
     expect(
       await screen.findByText(
@@ -184,6 +194,27 @@ describe("sign-in settings", () => {
     expect(
       screen.getByText(/People sign in with their Microsoft account/),
     ).toBeInTheDocument();
+  });
+
+  it("does_not_offer_single_sign_on_without_an_emergency_administrator", async () => {
+    serveSignIn({
+      ...fromFile,
+      emergency_admin: null,
+      draft: {
+        ...entraDraft,
+        test: {
+          result: "passed",
+          at: "2026-12-01T09:10:00Z",
+          account: "Lakshmi Anand",
+        },
+      },
+    });
+    renderStudio({ plugins, nav: settingsNav, path: signIn });
+
+    expect(
+      await screen.findByText(/Ask IT to name an emergency administrator/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Turn on" })).toBeDisabled();
   });
 
   it("explains_a_failed_test_in_one_sentence", async () => {
@@ -310,6 +341,10 @@ describe("sign-in rules", () => {
       ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save rules" }));
+    expect(sent).toEqual([]);
+    await user.click(
+      screen.getByRole("button", { name: "Remove the restriction" }),
+    );
     expect(
       await screen.findByText(
         "Saved. This applies from the next single sign-on.",
@@ -483,27 +518,26 @@ describe("sign-in rules", () => {
 
 describe("connections", () => {
   it("shows_each_connection_and_where_its_values_come_from", async () => {
-    renderStudio({ plugins, nav: settingsNav, path: connections });
+    const { user } = renderStudio({ plugins, nav: settingsNav, path: connections });
 
-    const cluster = await screen.findByRole("form", {
-      name: "Cluster connection",
-    });
+    await screen.findByRole("button", { name: "Edit Cluster" });
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    const cluster = await openConnection(user, "Cluster");
     expect(within(cluster).getByLabelText("Rancher address")).toHaveValue(
       "https://rancher.example.edu",
     );
     expect(
       within(cluster).getByText(/Read from a file named in the server configuration file/),
     ).toBeInTheDocument();
-    const router = screen.getByRole("form", {
-      name: "Class model router connection",
-    });
+    expect(
+      within(cluster).getByText(/^From the server configuration file/),
+    ).toBeInTheDocument();
+    const router = await openConnection(user, "Class model router");
     expect(
       within(router).getByRole("button", { name: "Check connection" }),
     ).toBeDisabled();
     expect(screen.getAllByText("Not set")).toHaveLength(2);
-    const researcher = screen.getByRole("form", {
-      name: "Researcher model router connection",
-    });
+    const researcher = await openConnection(user, "Researcher model router");
     expect(within(researcher).getByLabelText("Router address")).toHaveValue(
       "https://models.example.edu/researcher/v1",
     );
@@ -530,9 +564,7 @@ describe("connections", () => {
       path: connections,
     });
 
-    const prometheus = await screen.findByRole("form", {
-      name: "Prometheus connection",
-    });
+    const prometheus = await openConnection(user, "Prometheus");
     await user.type(
       within(prometheus).getByLabelText("Prometheus token"),
       "fixture-token",
@@ -569,9 +601,7 @@ describe("connections", () => {
       path: connections,
     });
 
-    const cluster = await screen.findByRole("form", {
-      name: "Cluster connection",
-    });
+    const cluster = await openConnection(user, "Cluster");
     await user.click(
       within(cluster).getByRole("button", { name: "Check connection" }),
     );
@@ -579,6 +609,58 @@ describe("connections", () => {
     expect(await within(cluster).findByRole("status")).toHaveTextContent(
       "did not accept the token",
     );
+  });
+});
+
+describe("check all", () => {
+  it("tests_every_connection_that_is_set_and_shows_the_problem_in_the_list", async () => {
+    const asked: string[] = [];
+    server.use(
+      http.post(
+        "*/api/settings/connections/:connection/check",
+        ({ params }) => {
+          const name = String(params.connection);
+          asked.push(name);
+          return HttpResponse.json({
+            connected: name !== "cluster",
+            message:
+              name === "cluster"
+                ? "rancher.example.edu did not answer."
+                : "Connected.",
+          });
+        },
+      ),
+    );
+    const { user } = renderStudio({
+      plugins,
+      nav: settingsNav,
+      path: connections,
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Check all" }));
+
+    expect(await screen.findByText("Problem")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "rancher.example.edu did not answer.",
+    );
+    expect(screen.getAllByText("Connected").length).toBeGreaterThan(0);
+    expect(asked).toContain("cluster");
+  });
+
+  it("does_not_check_an_address_that_is_not_saved", async () => {
+    const { user } = renderStudio({
+      plugins,
+      nav: settingsNav,
+      path: connections,
+    });
+
+    const cluster = await openConnection(user, "Cluster");
+    await user.type(within(cluster).getByLabelText("Rancher address"), "x");
+
+    expect(within(cluster).getByText("Not saved yet.")).toBeInTheDocument();
+    expect(
+      within(cluster).getByRole("button", { name: "Check connection" }),
+    ).toBeDisabled();
   });
 });
 
@@ -618,9 +700,7 @@ describe("langfuse", () => {
       path: connections,
     });
 
-    const card = await screen.findByRole("form", {
-      name: "Langfuse connection",
-    });
+    const card = await openConnection(user, "Langfuse");
     expect(
       within(card).getByRole("button", { name: "Check connection" }),
     ).toBeDisabled();

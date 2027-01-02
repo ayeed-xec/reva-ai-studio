@@ -16,7 +16,7 @@ function StepList({ current }: { current: number }) {
         <li
           key={step}
           aria-current={index === current ? 'step' : undefined}
-          className={index === current ? 'font-semibold text-ink' : 'text-muted'}
+          className={index === current ? 'font-medium text-ink' : 'text-muted'}
         >
           {`${String(index + 1)} ${step}`}
         </li>
@@ -80,7 +80,7 @@ function AddressForm({ onAdded }: { onAdded: (installation: Installation) => voi
       </Field>
       <details className="text-sm">
         <summary className="cursor-pointer text-text">Paste its plugin.json instead</summary>
-        <div className="mt-2">
+        <div className="mt-4">
           <Field label="plugin.json" hint="Use this when the add-on is not reachable yet. The address above is then ignored.">
             {(control) => (
               <TextArea
@@ -131,7 +131,7 @@ export function AddAddon({ waiting, onClose }: AddAddonProps) {
       title={added === null ? 'Add an add-on' : `Review ${added.name}`}
       actions={<Button onClick={onClose}>Cancel</Button>}
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-6">
         <StepList current={added === null ? 0 : 1} />
         {added === null ? (
           <AddressForm onAdded={setAdded} />

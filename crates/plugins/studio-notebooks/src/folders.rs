@@ -63,8 +63,11 @@ impl LabFolders {
         Self { shared, clock }
     }
 
-    async fn lab(&self, lab: Uuid) -> Result<LabNotebook, LabFolderError> {
-        Ok(self.shared.notebook(lab, self.clock.now()).await?)
+    async fn lab(&self, person: Uuid, lab: Uuid) -> Result<LabNotebook, LabFolderError> {
+        Ok(self
+            .shared
+            .notebook_of(person, lab, self.clock.now())
+            .await?)
     }
 
     async fn running(
@@ -84,7 +87,7 @@ impl LabFolders {
     }
 
     pub async fn notebook(&self, person: Uuid, lab: Uuid) -> Result<LabWork, LabFolderError> {
-        let notebook = self.lab(lab).await?;
+        let notebook = self.lab(person, lab).await?;
         let file_name = self.shared.notebook_file(&notebook).await?;
         let on_server = self.shared.server_for(&notebook).is_some();
         let text = match self.running(&notebook, person).await {
@@ -112,7 +115,7 @@ impl LabFolders {
         if path.starts_with('/') || path.ends_with('/') || !plain_relative_path(path) {
             return Err(LabFolderError::BadPath(path.to_owned()));
         }
-        let notebook = self.lab(lab).await?;
+        let notebook = self.lab(person, lab).await?;
         let (hub, user) = self
             .running(&notebook, person)
             .await?

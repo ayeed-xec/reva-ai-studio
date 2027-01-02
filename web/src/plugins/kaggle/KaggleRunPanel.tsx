@@ -40,9 +40,9 @@ const outputLabels = {
 
 function Warning() {
   return (
-    <div role="note" className="rounded-box border border-line bg-warn-bg px-3 py-2 text-sm text-text">
-      <p className="font-semibold">Before you run on Kaggle</p>
-      <ul className="mt-1 list-disc pl-5">
+    <div role="note" className="rounded-box bg-warn-bg px-4 py-3 text-sm text-text">
+      <p className="font-medium text-ink">Before you run on Kaggle</p>
+      <ul className="mt-2 flex list-disc flex-col gap-1 pl-5">
         <li>The run uses your own Kaggle GPU quota (about 30 hours a week on a free account), not the college&apos;s GPUs.</li>
         <li>Your notebook and the Kaggle datasets you choose are sent to Kaggle, outside the college. Do not use it for personal or confidential data.</li>
         <li>The notebook is kept private in your Kaggle account. Each run makes a new version of it.</li>
@@ -84,7 +84,7 @@ function RunRow({ run, onServer, place }: { run: KaggleRun; onServer: boolean; p
   });
   const pulled = run.output.status === 'pulled' && run.output.files > 0;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone={runTones[run.status]}>{runLabels[run.status]}</Pill>
         {run.output.status === 'none' ? null : (
@@ -101,11 +101,12 @@ function RunRow({ run, onServer, place }: { run: KaggleRun; onServer: boolean; p
         </span>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <ButtonLink to={run.url} target="_blank" rel="noopener noreferrer">
+        <ButtonLink size="sm" to={run.url} target="_blank" rel="noopener noreferrer">
           Open on Kaggle
         </ButtonLink>
         {run.status === 'complete' || run.status === 'error' ? (
           <Button
+            size="sm"
             disabled={pull.isPending || run.output.status === 'waiting' || run.output.status === 'pulling'}
             onClick={() => {
               pull.mutate();
@@ -116,6 +117,7 @@ function RunRow({ run, onServer, place }: { run: KaggleRun; onServer: boolean; p
         ) : null}
         {pulled && !onServer ? (
           <Button
+            size="sm"
             disabled={putHere.isPending}
             onClick={() => {
               putHere.mutate();
@@ -175,14 +177,15 @@ export function KaggleRunPanel({ lab, onServer, current, place }: NotebookPanelP
   const imported = (imports.data ?? []).filter((entry) => entry.status === 'done');
   return (
     <Panel title="Run on Kaggle GPU">
-      <div className="flex flex-col gap-4 text-sm">
+      <div className="flex flex-col gap-5 text-sm">
         <Warning />
         {imported.length === 0 ? null : (
-          <fieldset className="flex flex-col gap-1">
-            <legend className="text-xs font-semibold text-ink">Kaggle datasets to attach</legend>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-medium text-ink">Kaggle datasets to attach</legend>
             {imported.map((entry) => (
               <label key={entry.id} className="flex items-center gap-2 text-text">
                 <input
+                  className="size-4 shrink-0 accent-action"
                   type="checkbox"
                   checked={sources.includes(entry.id)}
                   onChange={() => {
@@ -194,9 +197,10 @@ export function KaggleRunPanel({ lab, onServer, current, place }: NotebookPanelP
             ))}
           </fieldset>
         )}
-        <div className="flex flex-wrap gap-4">
+        <div className="flex flex-wrap gap-x-8 gap-y-3">
           <label className="flex items-center gap-2 text-text">
             <input
+              className="size-4 shrink-0 accent-action"
               type="checkbox"
               checked={gpu}
               onChange={() => {
@@ -207,6 +211,7 @@ export function KaggleRunPanel({ lab, onServer, current, place }: NotebookPanelP
           </label>
           <label className="flex items-center gap-2 text-text">
             <input
+              className="size-4 shrink-0 accent-action"
               type="checkbox"
               checked={internet}
               onChange={() => {
@@ -218,6 +223,7 @@ export function KaggleRunPanel({ lab, onServer, current, place }: NotebookPanelP
         </div>
         <label className="flex items-center gap-2 font-medium text-ink">
           <input
+            className="size-4 shrink-0 accent-action"
             type="checkbox"
             checked={understood}
             onChange={() => {
@@ -226,7 +232,7 @@ export function KaggleRunPanel({ lab, onServer, current, place }: NotebookPanelP
           />
           I understand this uses my own Kaggle quota and sends my notebook and data outside the college
         </label>
-        <div>
+        <div className="flex justify-end">
           <Button
             variant="primary"
             disabled={!understood || run.isPending}
@@ -238,6 +244,7 @@ export function KaggleRunPanel({ lab, onServer, current, place }: NotebookPanelP
           </Button>
         </div>
         {runs.data === undefined || runs.data.length === 0 ? null : (
+          <div className="-mx-6">
           <Table
             caption="Your Kaggle runs of this notebook"
             rows={runs.data}
@@ -261,6 +268,7 @@ export function KaggleRunPanel({ lab, onServer, current, place }: NotebookPanelP
               },
             ]}
           />
+          </div>
         )}
       </div>
     </Panel>

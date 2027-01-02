@@ -24,9 +24,25 @@ export interface PluginPanels {
   notebook?: ComponentType<NotebookPanelProps>;
 }
 
+export interface FindItem {
+  label: string;
+  to: string;
+  detail?: string | undefined;
+  words?: string | undefined;
+}
+
+export interface FindSource {
+  path: string;
+  title: string;
+  one: string;
+  key: readonly string[];
+  load: () => Promise<readonly FindItem[]>;
+}
+
 export interface StudioPlugin {
   id: string;
   routes: RouteObject[];
   nav: readonly NavItem[];
   panels?: PluginPanels;
+  find?: readonly FindSource[];
 }

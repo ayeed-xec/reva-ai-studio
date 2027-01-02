@@ -335,6 +335,30 @@ describe('one dataset', () => {
     expect(deleted).toBe(1);
   });
 
+  it('refuses_a_file_over_the_limit_before_sending_it', async () => {
+    let sent = false;
+    server.use(
+      person(['datasets.use']),
+      serveApi(`/api/datasets/datasets/${mineId}`, detail()),
+      serveApi(`/api/datasets/datasets/${mineId}/preview`, preview),
+      http.post('*/api/datasets/uploads', () =>
+        HttpResponse.json({ id: uploadId, left_bytes: GIB, max_file_bytes: 2 }, { status: 201 }),
+      ),
+      http.delete(`*/api/datasets/uploads/${uploadId}`, () => new HttpResponse(null, { status: 204 })),
+      http.put(`*/api/datasets/uploads/${uploadId}/files/:name`, () => {
+        sent = true;
+        return HttpResponse.json({ bytes: 3 }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav, path: `/datasets/${mineId}` });
+
+    await user.upload(await screen.findByLabelText('Upload a new version'), new File(['a,b'], 'reviews.csv'));
+    await user.click(screen.getByRole('button', { name: 'Save as a new version' }));
+
+    expect(await screen.findByText('reviews.csv is 3 bytes. One file may be up to 2 bytes.')).toBeInTheDocument();
+    expect(sent).toBe(false);
+  });
+
   it('saves_a_reupload_as_a_new_version', async () => {
     let version: unknown;
     server.use(
@@ -534,6 +558,8 @@ describe('OneDrive', () => {
     expect(await screen.findByText(/Your administrator has turned off OneDrive import/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Connect OneDrive' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Disconnect OneDrive' }));
+    expect(disconnected).toBe(false);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }));
 
     expect(await screen.findByText(/OneDrive is disconnected/)).toBeInTheDocument();
     await vi.waitFor(() => {

@@ -1,125 +1,164 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
-import { QueryStatus } from '../../shell/QueryStatus';
-import { Button } from '../../ui/Button';
-import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
-import { Pill } from '../../ui/Pill';
-import { Table } from '../../ui/Table';
-import { EmptyState } from '../../ui/states';
-import { myLabsQuery } from './api';
-import { teamSummary } from './labels';
-import { ClassSlotsPanel } from './ClassSlotsPanel';
-import { NewLabForm } from './NewLabForm';
+import { topicOf } from '../../shell/programme';
 import { NoBatchState, useHasNoBatch } from '../../shell/NoBatch';
+import { QueryStatus } from '../../shell/QueryStatus';
+import { Button, ButtonLink } from '../../ui/Button';
+import { PageHead } from '../../ui/PageHead';
+import { Pill } from '../../ui/Pill';
+import { EmptyState } from '../../ui/states';
+import { myLabsQuery, type LabSummary } from './api';
+import { ClassSessions } from './ClassSlotsPanel';
+import { LabFilter, SearchInput } from './LabFilter';
+import { byCourse, deviceOf, matchesLab, searchFrom, type SubjectChoice } from './labFilters';
+import { LabRow, LabRows } from './LabRow';
+import { teamSummary } from './labels';
+import { NewLabDialog } from './NewLabForm';
 
-function focusNewLab() {
-  document.querySelector<HTMLInputElement>('form[aria-label="New lab"] input')?.focus();
+const batchesShown = 2;
+
+function Submissions({ batches }: { batches: LabSummary['batches'] }) {
+  if (batches.length === 0) {
+    return <p className="text-muted">No batch yet</p>;
+  }
+  const more = batches.length - batchesShown;
+  return (
+    <ul className="flex flex-col gap-0.5">
+      {batches.slice(0, batchesShown).map((batch) => (
+        <li key={batch.id} className="text-text">
+          {`${batch.name}: ${String(batch.submitted)} of ${String(batch.enrolled)} submitted`}
+        </li>
+      ))}
+      {more > 0 ? <li className="text-muted">{`and ${String(more)} more`}</li> : null}
+    </ul>
+  );
 }
 
-function MyLabs() {
-  const labs = useQuery(myLabsQuery);
-  const [leadless, setLeadless] = useState(false);
+function MyLab({ lab }: { lab: LabSummary }) {
+  const lead = teamSummary(lab.team);
+  const device = deviceOf(lab.slug);
   return (
-    <Panel title="Your labs" flush>
-      <div className="flex flex-col gap-3 p-4">
-        <QueryStatus query={labs} loading="Loading your labs" failure="Your labs could not be loaded">
-          {(list) => {
-            if (list.length === 0) {
-              return (
-                <EmptyState
-                  title="No labs yet"
-                  detail="Create your first lab below: give it a code and a title, then add its notebook and checks."
-                  action={
-                    <Button variant="primary" onClick={focusNewLab}>
-                      Create a lab
-                    </Button>
-                  }
-                />
-              );
-            }
-            const withoutLead = list.filter((lab) => teamSummary(lab.team) === null);
-            const shown = leadless ? withoutLead : list;
-            return (
-              <>
-                {withoutLead.length === 0 ? null : (
-                  <label className="flex items-center gap-2 text-sm text-text">
-                    <input
-                      type="checkbox"
-                      checked={leadless}
-                      onChange={(event) => {
-                        setLeadless(event.target.checked);
-                      }}
-                    />
-                    {`Show only labs with no lead (${String(withoutLead.length)})`}
-                  </label>
-                )}
-                <Table
-                  caption="Your labs"
-                  rows={shown}
-                  rowKey={(lab) => lab.id}
-                  columns={[
-                    {
-                      header: 'Lab',
-                      cell: (lab) => (
-                        <Link to={`/teaching/labs/${lab.id}`} className="font-semibold text-action">
-                          {lab.title}
-                          <span className="ml-2 font-normal text-muted">{lab.slug}</span>
-                        </Link>
-                      ),
-                    },
-                    {
-                      header: 'Lead',
-                      cell: (lab) => teamSummary(lab.team) ?? <Pill tone="warn">No lead</Pill>,
-                    },
-                    {
-                      header: 'Status',
-                      cell: (lab) =>
-                        lab.latest_published ? (
-                          <Pill tone="ok">{`Version ${String(lab.latest_version)} published`}</Pill>
-                        ) : (
-                          <Pill tone="info">{`Version ${String(lab.latest_version)} draft`}</Pill>
-                        ),
-                    },
-                    {
-                      header: 'Submitted',
-                      cell: (lab) =>
-                        lab.batches.length === 0 ? (
-                          <span className="text-muted">Not published yet</span>
-                        ) : (
-                          <ul className="flex flex-col gap-0.5">
-                            {lab.batches.map((batch) => (
-                              <li key={batch.id}>
-                                {`${batch.name}: ${String(batch.submitted)} of ${String(batch.enrolled)} submitted`}
-                              </li>
-                            ))}
-                          </ul>
-                        ),
-                    },
-                  ]}
-                />
-              </>
-            );
-          }}
-        </QueryStatus>
+    <LabRow
+      cover={lab.id}
+      title={lab.title}
+      to={`/teaching/labs/${lab.id}`}
+      topic={topicOf(lab.slug)?.topic}
+      facts={[
+        lab.slug,
+        ...(device === null ? [] : [device]),
+        lead ?? <Pill key="lead" tone="warn">No lead</Pill>,
+      ]}
+    >
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm lg:w-104 lg:flex-nowrap lg:justify-between">
+        <Submissions batches={lab.batches} />
+        {lab.latest_published ? (
+          <span className="whitespace-nowrap text-muted">{`Version ${String(lab.latest_version)} published`}</span>
+        ) : (
+          <Pill tone="info">{`Version ${String(lab.latest_version)} draft`}</Pill>
+        )}
       </div>
-    </Panel>
+    </LabRow>
+  );
+}
+
+function LabChooser({ labs }: { labs: readonly LabSummary[] }) {
+  const [leadless, setLeadless] = useState(false);
+  const [search, setSearch] = useState('');
+  const [subject, setSubject] = useState<SubjectChoice>('all');
+  const withoutLead = labs.filter((lab) => teamSummary(lab.team) === null);
+  const shown = [...(leadless ? withoutLead : labs)]
+    .filter((lab) => matchesLab(lab.slug, lab.title, search, subject))
+    .sort((one, other) => byCourse(one.slug, other.slug));
+  return (
+    <section aria-label="Labs" className="flex flex-col gap-4">
+      {labs.length < searchFrom ? null : (
+        <LabFilter
+          codes={labs.map((lab) => lab.slug)}
+          subject={subject}
+          onSubject={setSubject}
+          search={<SearchInput label="Search your labs" value={search} onChange={setSearch} />}
+        />
+      )}
+      {withoutLead.length === 0 ? null : (
+        <label className="flex items-center gap-2 text-sm text-text">
+          <input
+            type="checkbox"
+            checked={leadless}
+            onChange={(event) => {
+              setLeadless(event.target.checked);
+            }}
+          />
+          {`Show only labs with no lead (${String(withoutLead.length)})`}
+        </label>
+      )}
+      {shown.length === 0 ? (
+        <EmptyState
+          title="No lab matches"
+          detail="Try one word from the title, or choose another subject."
+          action={
+            <Button
+              onClick={() => {
+                setSearch('');
+                setSubject('all');
+                setLeadless(false);
+              }}
+            >
+              Show all labs
+            </Button>
+          }
+        />
+      ) : (
+        <LabRows label="Your labs">
+          {shown.map((lab) => (
+            <MyLab key={lab.id} lab={lab} />
+          ))}
+        </LabRows>
+      )}
+    </section>
   );
 }
 
 export default function LabBuilderPage() {
   const noBatch = useHasNoBatch();
+  const labs = useQuery(myLabsQuery);
+  const [creating, setCreating] = useState(false);
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHead
         title="Build labs"
-        subtitle="Create a lab, add its teaching team and publish it to a batch. Published versions never change."
+        actions={
+          <Button
+            variant="primary"
+            onClick={() => {
+              setCreating(true);
+            }}
+          >
+            Create a lab
+          </Button>
+        }
       />
       {noBatch ? <NoBatchState /> : null}
-      <MyLabs />
-      <NewLabForm />
-      <ClassSlotsPanel />
-    </div>
+      <ClassSessions />
+      <QueryStatus query={labs} loading="Loading your labs" failure="Your labs could not be loaded">
+        {(list) =>
+          list.length === 0 ? (
+            <EmptyState
+              title="No labs yet"
+              detail="Copy a ready-made lab from the library, or create your own."
+              action={<ButtonLink to="/teaching/library">Open the lab library</ButtonLink>}
+            />
+          ) : (
+            <LabChooser labs={list} />
+          )
+        }
+      </QueryStatus>
+      {creating ? (
+        <NewLabDialog
+          onClose={() => {
+            setCreating(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }

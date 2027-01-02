@@ -78,6 +78,23 @@ pub(crate) async fn import(
     Ok(Json(report))
 }
 
+pub(crate) async fn remove_student(
+    State(state): State<PluginState>,
+    caller: Caller,
+    headers: HeaderMap,
+    Path((cohort, roll_number)): Path<(CohortId, String)>,
+) -> Result<StatusCode, Problem> {
+    service::remove_student(
+        state.db.pool(),
+        cohort,
+        &actor(&caller, &headers),
+        &roll_number,
+        state.clock.now(),
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub(crate) async fn faculty(
     State(state): State<PluginState>,
 ) -> Result<Json<FacultyList>, Problem> {

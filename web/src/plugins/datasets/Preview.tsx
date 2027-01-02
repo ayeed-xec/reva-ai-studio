@@ -13,10 +13,10 @@ export function Preview({ id, version }: PreviewProps) {
   return (
     <QueryStatus query={preview} loading="Reading the first rows" failure="The preview could not be read">
       {(shown) => (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-4 pb-4">
           {shown.table === null ? null : (
             <div className="flex flex-col gap-1">
-              <p className="text-xs text-muted">First rows of {shown.table.file}</p>
+              <p className="px-6 text-sm text-muted">First rows of {shown.table.file}</p>
               <Table
                 caption={`First rows of ${shown.table.file}`}
                 rows={shown.table.rows.map((cells, index) => ({ index, cells }))}
@@ -29,28 +29,28 @@ export function Preview({ id, version }: PreviewProps) {
             </div>
           )}
           {shown.images.length === 0 ? null : (
-            <ul aria-label="First images" className="flex flex-wrap gap-2">
+            <ul aria-label="First images" className="flex flex-wrap gap-3 px-6">
               {shown.images.map((name) => (
                 <li key={name} className="flex w-32 flex-col gap-1 text-xs text-muted">
                   <img
                     src={imageUrl(id, version, name)}
                     alt={name}
-                    className="h-24 w-32 rounded-box border border-line object-cover"
+                    className="h-24 w-32 rounded-box bg-side object-cover"
                   />
                   <span className="truncate">{name}</span>
                 </li>
               ))}
             </ul>
           )}
-          {shown.note === null ? null : <p className="text-sm text-muted">{shown.note}</p>}
-          <details>
+          {shown.note === null ? null : <p className="px-6 text-sm text-muted">{shown.note}</p>}
+          <details className="px-6">
             <summary className="cursor-pointer text-sm font-medium">
               {String(shown.file_count)} {shown.file_count === 1 ? 'file' : 'files'}
             </summary>
             <ul className="mt-2 flex flex-col gap-0.5 font-mono text-xs">
               {shown.files.map((file) => (
                 <li key={file.name}>
-                  {file.name} · {size(file.bytes)}
+                  {file.name} ({size(file.bytes)})
                 </li>
               ))}
             </ul>

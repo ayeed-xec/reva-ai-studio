@@ -143,6 +143,21 @@ pub(crate) async fn update_enrolment(
     .map(drop)
 }
 
+pub(crate) async fn delete_enrolment(
+    executor: impl PgExecutor<'_>,
+    cohort_id: CohortId,
+    roll_number: &str,
+) -> Result<Option<(String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "DELETE FROM people_enrolments WHERE cohort_id = $1 AND roll_number = $2
+         RETURNING display_name, email",
+    )
+    .bind(cohort_id.as_uuid())
+    .bind(roll_number)
+    .fetch_optional(executor)
+    .await
+}
+
 pub(crate) async fn cohorts_enrolling(
     executor: impl PgExecutor<'_>,
     email: &str,

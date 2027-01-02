@@ -71,6 +71,11 @@ function renderAs(nav: ShellNav, path: string) {
   return renderStudio({ plugins, nav, path });
 }
 
+async function openDialog(user: ReturnType<typeof renderAs>['user'], button: string, form: string) {
+  await user.click(await screen.findByRole('button', { name: button }));
+  return screen.findByRole('form', { name: form });
+}
+
 function trainingLab(publishedAt: string | null, team: LabDetail['team'] = [priya]): LabDetail {
   return {
     id: labId,
@@ -108,6 +113,7 @@ function serveCapacity(answer: LabCapacity) {
 }
 
 const editorPath = `/teaching/labs/${labId}`;
+const stepPath = (step: string) => `${editorPath}?step=${step}`;
 
 describe('labs list', () => {
   it('lists_my_labs_with_their_lead_and_the_upcoming_class_sessions', async () => {
@@ -122,12 +128,12 @@ describe('labs list', () => {
     );
     renderAs(facultyNav, '/teaching/labs');
 
-    const labs = await screen.findByRole('table', { name: 'Your labs' });
+    const labs = await screen.findByRole('list', { name: 'Your labs' });
     expect(within(labs).getByRole('link', { name: /LoRA on regional text/ })).toHaveAttribute('href', editorPath);
     expect(within(labs).getByText('Priya Nair')).toBeInTheDocument();
     expect(within(labs).getByText('Version 2 draft')).toBeInTheDocument();
     expect(within(labs).getByText('Year 3 Batch 2: 12 of 40 submitted')).toBeInTheDocument();
-    const sessions = await screen.findByRole('table', { name: 'Upcoming class sessions' });
+    const sessions = await screen.findByRole('list', { name: 'Upcoming class sessions' });
     expect(within(sessions).getByText('Y3 Batch 2')).toBeInTheDocument();
     expect(within(sessions).getByText('Year 3 Batch 2')).toBeInTheDocument();
   });
@@ -172,8 +178,9 @@ describe('labs list', () => {
       http.get('*/api/people/teaching/cohorts', () => HttpResponse.json({ title: 'Forbidden' }, { status: 403 })),
       serveApi('/api/people/cohorts', { cohorts: [taught] }),
     );
-    renderAs(batchAdminNav, '/teaching/labs');
+    const { user } = renderAs(batchAdminNav, '/teaching/labs');
 
+    await openDialog(user, 'New class session', 'New class session');
     expect(await screen.findByRole('option', { name: 'Year 3 Batch 2' })).toBeInTheDocument();
     expect(screen.queryByText('Your batches could not be loaded')).not.toBeInTheDocument();
   });
@@ -191,11 +198,36 @@ describe('labs list', () => {
     );
     const { user } = renderAs(adminNav, '/teaching/labs');
 
-    const labs = await screen.findByRole('table', { name: 'Your labs' });
+    const labs = await screen.findByRole('list', { name: 'Your labs' });
     expect(within(labs).getByText('No lead')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Show only labs with no lead \(1\)/ }));
-    expect(within(screen.getByRole('table', { name: 'Your labs' })).getAllByRole('row')).toHaveLength(2);
+    expect(within(screen.getByRole('list', { name: 'Your labs' })).getAllByRole('link')).toHaveLength(1);
     expect(screen.queryByText('Tiny CNN')).not.toBeInTheDocument();
+  });
+
+  it('filters_the_labs_by_subject_and_by_what_they_teach', async () => {
+    const labs = ['C01', 'C02', 'C03', 'G21', 'G22', 'G25', 'D01'].map((slug) => ({
+      id: `lab-${slug}`,
+      slug,
+      title: `Story ${slug}`,
+      latest_version: 1,
+      latest_published: true,
+      assignments: 0,
+      batches: [],
+      team: [priya],
+    }));
+    server.use(serveApi('/api/labs/labs', { labs }), serveApi('/api/labs/class-slots', { class_slots: [] }), serveBatches(taught));
+    const { user } = renderAs(facultyNav, '/teaching/labs');
+
+    const list = await screen.findByRole('list', { name: 'Your labs' });
+    expect(within(list).getByText('Semantic search')).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'AI agents' }));
+    expect(within(screen.getByRole('list', { name: 'Your labs' })).getAllByRole('link')).toHaveLength(3);
+    await user.type(screen.getByRole('searchbox', { name: 'Search your labs' }), 'semantic');
+    expect(within(screen.getByRole('list', { name: 'Your labs' })).getAllByRole('link')).toHaveLength(1);
+    await user.type(screen.getByRole('searchbox', { name: 'Search your labs' }), ' nothing');
+    await user.click(screen.getByRole('button', { name: 'Show all labs' }));
+    expect(within(screen.getByRole('list', { name: 'Your labs' })).getAllByRole('link')).toHaveLength(7);
   });
 
   it('creates_a_lab_and_continues_to_the_team_step', async () => {
@@ -213,8 +245,7 @@ describe('labs list', () => {
     );
     const { user, router } = renderAs(adminNav, '/teaching/labs');
 
-    const form = await screen.findByRole('form', { name: 'New lab' });
-    expect(within(form).getByRole('list', { name: 'Steps' })).toHaveTextContent('Step 1: Create the lab');
+    const form = await openDialog(user, 'Create a lab', 'New lab');
     await user.type(within(form).getByRole('textbox', { name: 'Lab code' }), 'G21');
     await user.type(within(form).getByRole('textbox', { name: 'Title' }), 'LoRA on regional text');
     await user.selectOptions(
@@ -223,11 +254,12 @@ describe('labs list', () => {
     );
     await user.click(within(form).getByRole('button', { name: 'Create lab and continue' }));
 
-    expect(await screen.findByRole('heading', { name: 'LoRA on regional text · G21' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'LoRA on regional text' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(editorPath);
     expect(created).toMatchObject({ slug: 'G21', manifest: { rung: 'training_slice', runtime: 'server', memory_mb: 1024 } });
     const steps = screen.getByRole('list', { name: 'Steps' });
-    expect(within(steps).getByText(/Step 2: Add the teaching team/)).toHaveAttribute('aria-current', 'step');
+    expect(within(steps).getByRole('button', { name: /Team/ })).toHaveAttribute('aria-current', 'step');
+    expect(within(steps).getByText('Next: Add a lead')).toBeInTheDocument();
     expect(screen.getByText(/No one teaches this lab yet/)).toBeInTheDocument();
   });
 
@@ -254,13 +286,13 @@ describe('labs list', () => {
       }),
     );
 
-    const form = await screen.findByRole('form', { name: 'New lab' });
+    const form = await openDialog(user, 'Create a lab', 'New lab');
     const before = rightsRead;
     await user.type(within(form).getByRole('textbox', { name: 'Lab code' }), 'G21');
     await user.type(within(form).getByRole('textbox', { name: 'Title' }), 'LoRA on regional text');
     await user.click(within(form).getByRole('button', { name: 'Create lab and continue' }));
 
-    expect(await screen.findByRole('heading', { name: 'LoRA on regional text · G21' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'LoRA on regional text' })).toBeInTheDocument();
     expect(rightsRead).toBeGreaterThan(before);
   });
 
@@ -278,7 +310,7 @@ describe('labs list', () => {
     );
     const { user } = renderAs(facultyNav, '/teaching/labs');
 
-    const form = await screen.findByRole('form', { name: 'New lab' });
+    const form = await openDialog(user, 'Create a lab', 'New lab');
     await user.type(within(form).getByRole('textbox', { name: 'Lab code' }), 'G21');
     await user.type(within(form).getByRole('textbox', { name: 'Title' }), 'Again');
     await user.click(within(form).getByRole('button', { name: 'Create lab and continue' }));
@@ -299,7 +331,7 @@ describe('labs list', () => {
     );
     const { user } = renderAs(facultyNav, '/teaching/labs');
 
-    const form = await screen.findByRole('form', { name: 'New class session' });
+    const form = await openDialog(user, 'New class session', 'New class session');
     const batch = await within(form).findByRole('combobox', { name: 'Batch' });
     expect(batch).toHaveValue(taught.id);
     await user.type(within(form).getByRole('textbox', { name: 'Session name' }), 'Thursday lab');
@@ -387,7 +419,7 @@ describe('publish to a batch', () => {
         conflict: { class_name: 'Y3 Batch 1', lab_title: 'Tiny CNN', starts_at: batchTwo.starts_at, ends_at: batchTwo.ends_at },
       }),
     );
-    const { user } = renderAs(facultyNav, editorPath);
+    const { user } = renderAs(facultyNav, stepPath('publish'));
 
     const form = await screen.findByRole('form', { name: 'Publish' });
     expect(within(form).getByText(/Pick a class session so the studio can reserve the training GPU/)).toBeInTheDocument();
@@ -411,7 +443,7 @@ describe('publish to a batch', () => {
         HttpResponse.json({ code: 'capacity_conflict', message }, { status: 409 }),
       ),
     );
-    const { user } = renderAs(facultyNav, editorPath);
+    const { user } = renderAs(facultyNav, stepPath('publish'));
 
     const form = await screen.findByRole('form', { name: 'Publish' });
     await within(form).findByRole('option', { name: /^Y3 Batch 2/ });
@@ -432,10 +464,11 @@ describe('publish to a batch', () => {
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderAs(facultyNav, editorPath);
+    const { user } = renderAs(facultyNav, editorPath);
 
     expect(await screen.findByText('Add checks.py to the lab files before publishing.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove notebook.ipynb' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: /^\S*\s*Publish/ }));
     expect(await screen.findByRole('button', { name: 'Publish to Year 3 Batch 2' })).toBeDisabled();
   });
 
@@ -462,7 +495,7 @@ describe('publish to a batch', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { user } = renderAs(facultyNav, editorPath);
+    const { user } = renderAs(facultyNav, stepPath('content'));
 
     await user.click(await screen.findByRole('button', { name: 'Remove checks.py' }));
     expect(await screen.findByText(/Removed checks\.py from version/)).toBeInTheDocument();
@@ -494,13 +527,45 @@ describe('publish to a batch', () => {
 });
 
 describe('lab editor for the lead', () => {
+  it('adds_the_starter_files_with_a_solution_in_one_step', async () => {
+    const lab = modelLab(null);
+    const sent: string[] = [];
+    server.use(
+      serveApi(`/api/labs/labs/${labId}`, { ...lab, versions: lab.versions.map((version) => ({ ...version, files: [] })) }),
+      serveBatches(taught),
+      http.put(`*/api/labs/labs/${labId}/versions/1/files/:name`, ({ params }) => {
+        sent.push(String(params.name));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderAs(facultyNav, stepPath('content'));
+
+    await user.click(await screen.findByRole('button', { name: 'Add starter files' }));
+
+    await waitFor(() => {
+      expect(sent).toEqual(['notebook.ipynb', 'checks.py', 'solution.ipynb']);
+    });
+  });
+
+  it('does_not_publish_a_lab_that_is_due_before_it_opens', async () => {
+    server.use(serveApi(`/api/labs/labs/${labId}`, modelLab('2026-12-01T04:30:00Z')), serveBatches(taught));
+    const { user } = renderAs(facultyNav, stepPath('publish'));
+
+    const due = await screen.findByLabelText('Due');
+    await user.clear(due);
+    await user.type(due, '2020-01-01T09:00');
+
+    expect(screen.getByText('Choose a time after the lab opens.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Publish to Year 3 Batch 2' })).toBeDisabled();
+  });
+
   it('keeps_a_published_version_read_only_and_offers_a_new_version', async () => {
     server.use(
       serveApi(`/api/labs/labs/${labId}`, trainingLab('2027-01-11T03:30:00Z')),
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderAs(facultyNav, editorPath);
+    renderAs(facultyNav, stepPath('content'));
 
     expect(await screen.findByText(/Version 1 is published and cannot change/)).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'What does this lab need?' })).toBeDisabled();
@@ -508,6 +573,22 @@ describe('lab editor for the lead', () => {
     expect(screen.queryByRole('button', { name: /^Remove notebook/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Add files')).not.toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Start version 2' })).toBeEnabled();
+  });
+
+  it('keeps_unsaved_settings_while_moving_between_the_steps', async () => {
+    server.use(
+      serveApi(`/api/labs/labs/${labId}`, modelLab(null)),
+      serveApi('/api/labs/class-slots', { class_slots: [] }),
+      serveBatches(taught),
+    );
+    const { user } = renderAs(facultyNav, stepPath('content'));
+
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'What does this lab need?' }), 'cpu_only');
+    await user.click(screen.getByRole('button', { name: /^Test/ }));
+    expect(screen.queryByRole('combobox', { name: 'What does this lab need?' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try this lab' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: /^Content/ }));
+    expect(screen.getByRole('combobox', { name: 'What does this lab need?' })).toHaveValue('cpu_only');
   });
 
   it('shows_the_batches_a_lab_is_published_to_by_name', async () => {
@@ -535,7 +616,7 @@ describe('lab editor for the lead', () => {
     const table = await screen.findByRole('table', { name: 'Published to' });
     expect(await within(table).findByText('Year 3 Batch 2')).toBeInTheDocument();
     expect(within(table).queryByText(taught.id)).not.toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Steps' })).getByText(/Step 3: Publish to a batch \(done\)/)).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Steps' })).getByRole('button', { name: /Publish ?\(done\)/ })).toBeInTheDocument();
   });
 });
 
@@ -584,7 +665,7 @@ describe('teaching team', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { user } = renderAs(adminNav, editorPath);
+    const { user } = renderAs(adminNav, stepPath('team'));
 
     const form = await screen.findByRole('form', { name: 'Add a teacher' });
     await within(form).findByRole('option', { name: 'Priya Nair' });
@@ -609,7 +690,7 @@ describe('teaching team', () => {
         HttpResponse.json({ code: 'last_lead', message }, { status: 409 }),
       ),
     );
-    const { user } = renderAs(facultyNav, editorPath);
+    const { user } = renderAs(facultyNav, stepPath('team'));
 
     const team = await screen.findByRole('list', { name: 'Teaching team of LoRA on regional text' });
     expect(within(team).getByText('Lead')).toBeInTheDocument();
@@ -628,7 +709,7 @@ describe('teaching team', () => {
       serveBatches(taught),
       http.get('*/api/people/faculty', () => HttpResponse.json({ code: 'forbidden', message: 'No.' }, { status: 403 })),
     );
-    renderAs(facultyNav, editorPath);
+    renderAs(facultyNav, stepPath('team'));
 
     expect(await screen.findByText(/You cannot look up faculty for this lab/)).toBeInTheDocument();
   });
@@ -647,7 +728,7 @@ describe('teaching team', () => {
         return HttpResponse.json({ faculty: [] });
       }),
     );
-    const { user } = renderAs(facultyNav, editorPath);
+    const { user } = renderAs(facultyNav, stepPath('team'));
 
     const failure = await screen.findByRole('alert');
     expect(failure).toHaveTextContent('The faculty list could not be loaded');
@@ -689,7 +770,7 @@ describe('trying a lab version', () => {
       http.post(`*/api/labs/labs/${labId}/versions/1/trials`, () => HttpResponse.json(stopped, { status: 201 })),
       serveApi(`/api/labs/labs/${labId}/versions/1/trials/${trialId}`, stopped),
     );
-    const { user } = renderAs(facultyNav, editorPath);
+    const { user } = renderAs(facultyNav, stepPath('test'));
 
     const trials = await screen.findByRole('region', { name: 'Trial runs' });
     expect(within(trials).getByText(/Version 1, tried by Priya Nair .*: checked/)).toBeInTheDocument();
@@ -707,9 +788,9 @@ describe('trying a lab version', () => {
       serveApi('/api/labs/class-slots', { class_slots: [] }),
       serveBatches(taught),
     );
-    renderAs(teacherNav, editorPath);
+    renderAs(teacherNav, stepPath('test'));
 
-    expect(await screen.findByRole('button', { name: /^Publish to/ })).toBeInTheDocument();
+    expect(await screen.findByText('Only the lead of this lab can try it here.')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Try this lab' })).not.toBeInTheDocument();
   });
 });

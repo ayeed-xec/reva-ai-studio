@@ -31,15 +31,9 @@ test('admin signs in and sees the admin pages first, then every other page they 
       'Reports',
       'Settings',
       'Audit log',
-      'My notebooks',
-      'Practice requests',
-      'AI chat',
-      'My account',
-      'My labs',
-      'Timetable and booking',
-      'Live class',
-      'Grading',
     ]);
+    assert.deepEqual(menu.teaching, ['Build labs', 'Timetable and booking', 'Live class', 'Grading']);
+    assert.deepEqual(menu.personal, ['My notebooks', 'Practice requests', 'AI chat', 'My account']);
     await page.getByRole('navigation', { name: 'Studio' }).getByText('Advanced', { exact: true }).waitFor();
     assert.ok(menu.advanced.length > 0, 'the Advanced group holds the rarely used admin pages');
     assert.ok(menu.advanced.includes('Role permissions'));
@@ -77,6 +71,7 @@ test('admin creates a batch, imports generated students and assigns a mentor wit
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'People and batches' }).click();
     await page.getByRole('link', { name: 'Batches', exact: true }).click();
     await page.getByRole('heading', { name: 'Batches', level: 1 }).waitFor();
+    await page.getByRole('button', { name: /^(New batch|Create a batch)$/ }).first().click();
     const form = page.getByRole('form', { name: 'New batch' });
     await form.getByLabel('Name').fill(batchName);
     await form.getByLabel('Programme (optional)').fill('CSE AIML');
@@ -99,7 +94,7 @@ test('admin creates a batch, imports generated students and assigns a mentor wit
     await page.getByRole('list', { name: `Teachers of ${batchName}` }).getByText(mentor().display_name).waitFor();
 
     await page.goto(`${page.url().split('/admin')[0]}/admin/users`);
-    await page.getByLabel('Mentor', { exact: true }).selectOption({ label: mentor().display_name });
+    await page.getByRole('list', { name: 'People' }).getByRole('link', { name: mentor().display_name, exact: true }).click();
     const details = page.getByRole('form', { name: `Staff details of ${mentor().display_name}` });
     await details.getByLabel('Employee ID').fill('E2E-0001');
     await details.getByLabel('Department').fill('Computer Science');
@@ -127,11 +122,12 @@ test('admin blocks a holiday on the GPU calendar', async (t) => {
   await withPage(admin(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'GPU calendar' }).click();
     await page.getByRole('heading', { name: 'GPU calendar', level: 1 }).waitFor();
+    await page.getByRole('button', { name: 'Block time' }).click();
     await page.getByLabel('Block from').fill(localInput(from));
     await page.getByLabel('Block until').fill(localInput(until));
     await page.getByLabel('Reason').fill(holidayReason);
     await page.getByRole('button', { name: 'Block this time' }).click();
-    const row = await findInWeeks(page, page.getByRole('row').filter({ hasText: holidayReason }));
+    const row = await findInWeeks(page, page.getByRole('listitem').filter({ hasText: holidayReason }));
     assert.match(await row.innerText(), /Blocked[\s\S]*Confirmed/);
   });
   const api = await Api.signIn(admin());
@@ -158,10 +154,10 @@ test('admin approves a manual practice request on the GPU calendar', async (t) =
   await withPage(admin(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'GPU calendar' }).click();
     await page.getByRole('heading', { name: 'GPU calendar', level: 1 }).waitFor();
-    const row = await findInWeeks(page, page.getByRole('row').filter({ hasText: 'Waiting for approval' }).filter({ hasText: made.title }));
+    const row = await findInWeeks(page, page.getByRole('list', { name: 'Waiting for approval' }).getByRole('listitem').filter({ hasText: made.title }));
     assert.match(await row.innerText(), /Practice/);
     await row.getByRole('button', { name: `Approve ${made.title}` }).click();
-    await page.getByRole('row').filter({ hasText: 'Waiting for approval' }).waitFor({ state: 'detached' });
+    await page.getByRole('list', { name: 'Waiting for approval' }).waitFor({ state: 'detached' });
   });
   const after = await student.get(
     `/api/planner/calendar?from=${encodeURIComponent(startsAt.toISOString())}&to=${encodeURIComponent(new Date(startsAt.getTime() + 3600000).toISOString())}`,
@@ -199,6 +195,7 @@ test('admin disables an account: access ends at once and the work stays', async 
   await withPage(admin(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'People and batches' }).click();
     await page.getByRole('heading', { name: 'People', level: 1 }).waitFor();
+    await page.getByRole('list', { name: 'People' }).getByRole('link', { name: person.display_name, exact: true }).click();
     await page.getByRole('button', { name: `Disable ${person.display_name}` }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Disable', exact: true }).click();
     await page.getByRole('button', { name: `Enable ${person.display_name}` }).waitFor();
@@ -242,19 +239,19 @@ test('admin sees who did what and why in the audit log', async (t) => {
     for (const { what, entry } of expected) {
       const filter = page.getByRole('form', { name: 'Filter the audit log' });
       await filter.getByLabel('Who', { exact: true }).selectOption({ label: admin().display_name });
-      await filter.getByLabel('Action', { exact: true }).fill(`${entry.method} ${entry.path}`);
-      await filter.getByRole('button').first().click();
-      const table = page.getByRole('table').first();
-      const row = table
-        .getByRole('row')
-        .filter({ hasText: admin().display_name })
-        .filter({ has: page.getByRole('cell', { name: entry.summary, exact: true }) });
-      const detail = table.getByText(`${entry.method} ${entry.path} · request ${entry.request_id}`);
+      const action = filter.getByLabel('Action', { exact: true });
+      if (!(await action.isVisible())) {
+        await filter.locator('summary').click();
+      }
+      await action.fill(`${entry.method} ${entry.path}`);
+      await filter.getByRole('button', { name: 'Apply filters' }).click();
+      const timeline = page.getByRole('region', { name: 'Audit log entries' });
+      const row = timeline.getByRole('listitem').filter({ hasText: entry.request_id });
       const older = page.getByRole('button', { name: 'Show older entries' });
       let shown = false;
       for (let pageNumber = 0; !shown && pageNumber < 10; pageNumber += 1) {
-        shown = await detail
-          .waitFor({ timeout: 5000 })
+        shown = await row
+          .waitFor({ state: 'attached', timeout: 5000 })
           .then(() => true)
           .catch(() => false);
         if (!shown && (await older.isVisible())) {
@@ -262,7 +259,10 @@ test('admin sees who did what and why in the audit log', async (t) => {
         }
       }
       assert.ok(shown, `the audit log lists the entry of ${what} (request ${entry.request_id})`);
-      await row.first().waitFor();
+      await row.getByText(admin().display_name, { exact: true }).waitFor();
+      await row.locator('summary').filter({ hasText: entry.summary }).click();
+      await row.getByText(`${entry.method} ${entry.path}`, { exact: true }).waitFor();
+      await row.getByText(entry.request_id, { exact: true }).waitFor();
     }
   });
   const reasoned = await api.get('/api/planner/calendar?from=' + encodeURIComponent(daysAhead(8, 0).toISOString()) + '&to=' + encodeURIComponent(daysAhead(11, 0).toISOString()));

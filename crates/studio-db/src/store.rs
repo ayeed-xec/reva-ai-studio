@@ -219,6 +219,39 @@ pub async fn enqueue_job(
     })
 }
 
+pub async fn enqueue_recurring_job(
+    executor: impl PgExecutor<'_>,
+    job: &NewJob<'_>,
+    forget_before: OffsetDateTime,
+) -> Result<bool, DbError> {
+    let max_attempts = i32::try_from(job.max_attempts.get()).map_err(|_| DbError::OutOfRange {
+        column: "max_attempts",
+    })?;
+    let queued = sqlx::query(
+        "WITH forgotten AS (
+             DELETE FROM jobs
+             WHERE kind = $2 AND state IN ('succeeded', 'failed') AND updated_at < $7
+         )
+         INSERT INTO jobs (id, kind, idempotency_key, payload, max_attempts, run_at, created_at, updated_at)
+         SELECT $1, $2, $3, $4, $5, $6, $6, $6
+         WHERE NOT EXISTS (
+             SELECT 1 FROM jobs
+             WHERE kind = $2 AND state IN ('queued', 'running') AND run_at <= $6
+         )
+         ON CONFLICT (kind, idempotency_key) DO NOTHING",
+    )
+    .bind(job.id)
+    .bind(job.kind)
+    .bind(job.idempotency_key)
+    .bind(job.payload)
+    .bind(max_attempts)
+    .bind(job.run_at)
+    .bind(forget_before)
+    .execute(executor)
+    .await?;
+    Ok(queued.rows_affected() > 0)
+}
+
 pub async fn claim_job(
     executor: impl PgExecutor<'_>,
     kinds: &[String],
@@ -272,6 +305,19 @@ pub async fn complete_job(
     )
     .execute(executor)
     .await?;
+    Ok(())
+}
+
+pub async fn renew_job_lease(
+    executor: impl PgExecutor<'_>,
+    id: JobId,
+    lease_until: OffsetDateTime,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE jobs SET locked_until = $2 WHERE id = $1 AND state = 'running'")
+        .bind(id)
+        .bind(lease_until)
+        .execute(executor)
+        .await?;
     Ok(())
 }
 

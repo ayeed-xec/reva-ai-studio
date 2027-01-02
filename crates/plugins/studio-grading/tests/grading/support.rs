@@ -13,9 +13,12 @@ use studio_auth::persona::Persona;
 use studio_auth::secret::SecretString;
 use studio_auth::service;
 use studio_db::TestDb;
+use studio_db::jobs::{JobId, NewJob};
 use studio_grading::Grading;
 use studio_observability::Metrics;
-use studio_plugin::events::teaching::{GradesReleased, LabPublished};
+use studio_plugin::events::teaching::{
+    GradesReleased, LabPublished, SET_UP_GRADING_JOB, SetUpGrading,
+};
 use studio_plugin::{
     Clock, EventBus, ManualClock, Permission, Plugin, PluginState, Routes, Subscription, UserId,
 };
@@ -331,6 +334,39 @@ impl Class {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         Err("publishing the lab set up no grading".into())
+    }
+
+    pub async fn queue_set_up(&self, key: &str, checks: &str, replaces_checks: bool) -> TestResult {
+        let checks_key = format!("labs/baseline-classifier/{key}/checks.py");
+        self.blobs
+            .put(
+                &BlobKey::new(checks_key.clone())?,
+                checks.as_bytes().to_vec(),
+            )
+            .await?;
+        let now = self.clock.now();
+        let payload = serde_json::to_value(SetUpGrading {
+            assignment: Uuid::parse_str(ASSIGNMENT)?,
+            lab: Uuid::parse_str(LAB)?,
+            batch: Uuid::parse_str(BATCH)?,
+            title: "Lab 4 · Baseline classifier".to_owned(),
+            checks_key,
+            due_at: now + time::Duration::days(7),
+            replaces_checks,
+        })?;
+        studio_db::store::enqueue_job(
+            self.pool(),
+            &NewJob {
+                id: JobId::generate(),
+                kind: SET_UP_GRADING_JOB,
+                idempotency_key: key,
+                payload: &payload,
+                max_attempts: std::num::NonZeroU32::MIN,
+                run_at: now,
+            },
+        )
+        .await?;
+        Ok(())
     }
 
     pub async fn released(&self) -> Result<GradesReleased, Box<dyn Error>> {

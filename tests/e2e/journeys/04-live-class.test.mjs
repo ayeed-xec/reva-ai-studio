@@ -16,23 +16,27 @@ test('mentor runs the live class: sees every student with a status, messages one
   await withPage(mentor(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'Live class' }).click();
     await page.getByRole('heading', { name: 'Live class', level: 1 }).waitFor();
-    await page.locator(`a[href$="/planner/live/${reservation}"]`).click();
-    await page.getByRole('heading', { name: `Live class: ${live.title}`, level: 1 }).waitFor();
-    await page.getByText('Running now; this page refreshes by itself.').waitFor();
+    await page.locator(`a[href$="/planner/live/${reservation}"]`).first().click();
+    await page.getByRole('heading', { name: live.title, level: 1 }).waitFor();
+    await page.getByText(/Running now\. This page refreshes by itself\./).waitFor();
 
     const table = page.getByRole('table', { name: 'Students' });
     const rows = table.getByRole('row').filter({ has: page.getByRole('button', { name: /^Help / }) });
     await rows.first().waitFor();
+    const showAll = page.getByRole('region', { name: 'Students' }).getByRole('button', { name: /^Show all / });
+    if (await showAll.isVisible()) {
+      await showAll.click();
+    }
     assert.equal(await rows.count(), live.students.length, 'every student of the batch is listed');
     for (const text of await rows.allInnerTexts()) {
-      const cells = text.split('\t').map((cell) => cell.trim());
+      const cells = text.split(/[\t\n]/).map((cell) => cell.trim());
       assert.ok(cells.some((cell) => statuses.test(cell)), `each student has a status: ${text}`);
     }
     const mine = rows.filter({ hasText: student.display_name });
     await mine.waitFor();
 
     await page.getByRole('button', { name: `Help ${student.display_name}` }).click();
-    const panel = page.getByRole('region', { name: `Help ${student.display_name}` });
+    const panel = page.getByRole('dialog', { name: `Help ${student.display_name}` });
     await panel.getByLabel('Message').fill(body);
     await panel.getByRole('button', { name: 'Send message' }).click();
     await page.getByText(`Message sent to ${student.display_name}.`).waitFor();
@@ -56,6 +60,7 @@ test('mentor runs the live class: sees every student with a status, messages one
     await page.goto(new URL(`/planner/live/${reservation}`, page.url()).toString());
     const sheet = page.getByRole('table', { name: 'Attendance' });
     await sheet.waitFor();
+    await page.getByLabel('Find a student').fill(student.display_name);
     await sheet.getByRole('row').filter({ hasText: student.display_name }).getByText('Automatic').waitFor();
     const own = sheet.getByRole('row').filter({ hasText: student.display_name });
     await own.getByRole('button', { name: /^Confirm / }).click();
@@ -65,6 +70,7 @@ test('mentor runs the live class: sees every student with a status, messages one
     await page.getByText('1 student back to automatic.').waitFor();
     await own.getByText('Automatic').waitFor();
     await page.getByRole('button', { name: 'Confirm attendance' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirm for the class' }).click();
     await page.getByText('Attendance confirmed.').waitFor();
     await page.getByText(/^Confirmed /).waitFor();
   });

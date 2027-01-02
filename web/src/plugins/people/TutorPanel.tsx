@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { answerOf, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
 import { Panel } from '../../ui/Panel';
+import { SettingRow } from '../../ui/SettingRow';
 import { Segmented } from '../../ui/Segmented';
 import { useToasts } from '../../ui/toasts';
 
@@ -44,24 +45,23 @@ export function TutorPanel({ batch, batchName }: { batch: string; batchName: str
     return null;
   }
   return (
-    <Panel title="Chat tutor">
-      <div className="flex flex-col gap-2 p-4">
-        <p className="text-sm text-muted">
-          How much the chat tutor gives away to students of this batch. It never reveals lab solutions or hidden checks.
-        </p>
-        {tutoring.data.can_set ? (
-          <Segmented
-            label={`Chat tutor strictness for ${batchName}`}
-            options={choices}
-            value={current.value}
-            onChange={(strictness) => {
-              save.mutate(strictness);
-            }}
-          />
-        ) : null}
-        <p className="text-sm">
-          <strong>{current.label}.</strong> {current.detail}
-        </p>
+    <Panel
+      title="Chat tutor"
+      description="How much the tutor gives away to this batch. It never reveals lab solutions or hidden checks."
+    >
+      <div className="-my-3">
+        <SettingRow title={`${current.label} help`} detail={current.detail}>
+          {tutoring.data.can_set ? (
+            <Segmented
+              label={`Chat tutor strictness for ${batchName}`}
+              options={choices}
+              value={current.value}
+              onChange={(strictness) => {
+                save.mutate(strictness);
+              }}
+            />
+          ) : null}
+        </SettingRow>
       </div>
     </Panel>
   );

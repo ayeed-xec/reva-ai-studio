@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { ShellNav } from '../../api/client';
@@ -169,7 +169,7 @@ describe('new fine-tune run', () => {
     const { user, router } = renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
 
     const form = await screen.findByRole('form', { name: 'New fine-tune run' });
-    expect(within(form).getByRole('combobox', { name: 'Booking' })).toHaveTextContent('S3 · GPU share (24 GB)');
+    expect(within(form).getByRole('combobox', { name: 'Booking' })).toHaveTextContent('GPU share S3 (24 GB)');
     expect(within(form).getByText(/Your session will close while the run uses the GPU/)).toBeInTheDocument();
     await user.type(within(form).getByRole('textbox', { name: 'Run name' }), 'headlines-lora-2');
     await user.type(within(form).getByRole('textbox', { name: 'Dataset' }), 'y3/amazon_reviews_polarity');
@@ -282,6 +282,7 @@ describe('new fine-tune run', () => {
 
     expect(await screen.findByRole('heading', { name: 'You have no booking to run in' })).toBeInTheDocument();
     expect(screen.getByText(/Research fine-tune runs start only inside a GPU booking you hold/)).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Book a GPU' })).toHaveAttribute('href', '/research');
   });
 
   it('suggests_aidaptiv_for_a_model_too_large_for_the_gpu_and_sends_the_dataset_columns', async () => {
@@ -330,6 +331,30 @@ describe('new fine-tune run', () => {
     });
   });
 
+  it('lists_datasets_copied_to_the_cluster_and_says_when_every_place_is_taken', async () => {
+    server.use(
+      serveApi('/api/finetune/run-options', {
+        ...withAidaptiv,
+        aidaptiv: { slice_memory_gib: 24, free_slots: 0, total_slots: 6, templates: ['lora', 'full'] },
+      }),
+      serveApi('/api/datasets/datasets', {
+        datasets: [
+          { slug: 'quiz-answers', name: 'Quiz answers', version: 2, hidden: false, aidaptiv: { marked: true } },
+          { slug: 'private-notes', name: 'Private notes', version: 1, hidden: false, aidaptiv: { marked: false } },
+        ],
+      }),
+    );
+    renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
+
+    const form = await screen.findByRole('form', { name: 'New fine-tune run' });
+    expect(within(form).getByText(/All 6 places are in use/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect([...form.querySelectorAll('datalist option')].map((option) => option.getAttribute('value'))).toEqual([
+        'studio/quiz-answers/v2',
+      ]);
+    });
+  });
+
   it('starts_on_aidaptiv_when_the_researcher_holds_no_booking', async () => {
     server.use(serveApi('/api/finetune/run-options', { ...withAidaptiv, bookings: [] }));
     renderStudio({ plugins, nav: studentNav, path: '/finetune/new' });
@@ -338,7 +363,7 @@ describe('new fine-tune run', () => {
     expect(within(form).getByRole('radio', { name: 'Standard (GPU only)' })).toBeDisabled();
     expect(within(form).getByText(/Needs a booking\. Book a GPU first/)).toBeInTheDocument();
     expect(within(form).getByRole('radio', { name: 'aiDAPTIV (GPU + SSD offload, for large models)' })).toBeChecked();
-    expect(within(form).getByText(/The run waits in a queue until the GPU and storage are free/)).toBeInTheDocument();
+    expect(within(form).getByText(/The run waits until a GPU share is free/)).toBeInTheDocument();
   });
 });
 
@@ -373,9 +398,10 @@ describe('fine-tune run', () => {
     const [, reading] = within(readings).getAllByRole('row');
     expect(reading).toHaveTextContent('21.5 GiB');
     expect(reading).toHaveTextContent('87%');
-    expect(screen.getByRole('heading', { name: 'No artefacts yet' })).toBeInTheDocument();
+    expect(screen.getByText(/are listed here when the run finishes/)).toBeInTheDocument();
     expect(screen.getByText(/"kind": "Job"/)).toBeInTheDocument();
-    expect(screen.getByText('LoRA on meta-llama/Llama-3.2-1B · dataset y3/amazon_reviews_polarity')).toBeInTheDocument();
+    expect(screen.getByText('LoRA on meta-llama/Llama-3.2-1B')).toBeInTheDocument();
+    expect(screen.getByText('y3/amazon_reviews_polarity')).toBeInTheDocument();
   });
 
   it('lists_the_artefacts_of_a_finished_run', async () => {
@@ -389,7 +415,7 @@ describe('fine-tune run', () => {
     );
     renderStudio({ plugins, nav: studentNav, path: `/finetune/runs/${runId}` });
 
-    const artefacts = await screen.findByRole('table', { name: 'Artefacts' });
+    const artefacts = await screen.findByRole('table', { name: 'Files from this run' });
     expect(artefacts).toHaveTextContent(`Adapter weights/artefacts/finetune/${runId}/adapter`);
     expect(screen.queryByRole('button', { name: 'Stop and keep checkpoints' })).not.toBeInTheDocument();
   });
@@ -408,6 +434,8 @@ describe('fine-tune run', () => {
     const { user } = renderStudio({ plugins, nav: studentNav, path: `/finetune/runs/${runId}` });
 
     await user.click(await screen.findByRole('button', { name: 'Stop and keep checkpoints' }));
+    expect(stopped).toBe(false);
+    await user.click(within(await screen.findByRole('dialog', { name: 'Stop headlines-lora-2?' })).getByRole('button', { name: 'Stop the run' }));
 
     expect(await screen.findByText('Stopped headlines-lora-2. Checkpoints written so far are kept.')).toBeInTheDocument();
     expect(stopped).toBe(true);

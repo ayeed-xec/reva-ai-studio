@@ -35,12 +35,9 @@ impl ClassLists {
 #[async_trait]
 impl Roster for ClassLists {
     async fn batches_of(&self, student: PersonId) -> Result<Vec<BatchId>, RosterError> {
-        let Some(email) = accounts::users(&self.pool)
+        let Some(email) = accounts::email_of(&self.pool, student.as_uuid())
             .await
             .map_err(unavailable)?
-            .into_iter()
-            .find(|user| user.id.as_uuid() == student.as_uuid())
-            .and_then(|user| user.email)
         else {
             return Ok(Vec::new());
         };

@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
+import { topicOf } from '../../shell/programme';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
 import { ConfirmButton } from '../../ui/Dialog';
-import { Field, TextInput } from '../../ui/Field';
+import { Field } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
@@ -23,10 +24,16 @@ import {
   uploadBundle,
   type LibraryBundleProblem,
   type LibraryLabSummary,
+  type LibraryUpload,
   type LibraryUploadReport,
   type LibraryUploadedLab,
 } from './libraryApi';
-import { libraryLabPath } from './libraryLabels';
+import { FileInput } from './FileInput';
+import { LabFilter, SearchInput } from './LabFilter';
+import { deviceOf, matchesLab, searchFrom, type SubjectChoice } from './labFilters';
+import { LabRow, LabRows } from './LabRow';
+import { libraryLabPath, trackLabels } from './libraryLabels';
+import { useLabCovers } from './useLabCovers';
 
 function useLibraryChanged() {
   const queryClient = useQueryClient();
@@ -58,7 +65,7 @@ function UploadedLabs({ title, labs, empty }: { title: string; labs: readonly Li
 
 function UploadResult({ report }: { report: LibraryUploadReport }) {
   return (
-    <div role="status" className="flex flex-col gap-3 rounded-box border border-line bg-side p-3">
+    <div role="status" className="flex flex-col gap-3 rounded-box bg-side p-5">
       <p className="text-sm font-medium text-ok">
         {`${report.file_name} was uploaded. ${String(report.added.length)} added, ${String(report.unchanged.length)} already in the library.`}
       </p>
@@ -89,7 +96,7 @@ function UploadFailure({ error }: { error: Error }) {
     );
   }
   return (
-    <div role="alert" className="flex flex-col gap-3 rounded-box border border-err bg-err-bg p-3 text-sm text-text">
+    <div role="alert" className="flex flex-col gap-3 rounded-box bg-err-bg p-5 text-sm text-text">
       <p className="font-medium text-err">{error.message}</p>
       <p>Nothing was added. Fix these problems in the bundle, then upload it again.</p>
       {groupedProblems(error.problems).map(([lab, messages]) => (
@@ -129,16 +136,14 @@ function UploadPanel() {
   return (
     <Panel title="Upload a bundle">
       <form ref={form} aria-label="Upload a bundle" onSubmit={submit} className="flex flex-col gap-3">
-        <p className="text-sm text-text">
-          A bundle is a .zip of library labs, each with its details, starter notebook, solution and checks. Uploading a
-          lab again with a higher version adds that version; versions already in the library stay as they are. Labs
-          faculty have already copied are never changed. Every upload is recorded in the audit log.
+        <p className="text-sm text-muted">
+          A higher version of a lab is added beside the earlier ones. Labs faculty have already copied never change.
+          Every upload is recorded in the audit log.
         </p>
-        <Field label="Bundle file (.zip)" hint="Choose a .zip bundle up to 100 MB, then select Upload bundle.">
+        <Field label="Bundle file (.zip)" hint="Labs with their details, starter notebook, solution and checks, up to 100 MB.">
           {(control) => (
-            <TextInput
+            <FileInput
               {...control}
-              type="file"
               accept=".zip,application/zip"
               disabled={upload.isPending}
               onChange={(event) => {
@@ -148,7 +153,7 @@ function UploadPanel() {
             />
           )}
         </Field>
-        <div>
+        <div className="flex justify-end">
           <Button type="submit" variant="primary" disabled={file === null || upload.isPending}>
             {upload.isPending ? 'Uploading the bundle' : 'Upload bundle'}
           </Button>
@@ -163,11 +168,10 @@ function UploadPanel() {
 function LibraryDatasets() {
   return (
     <Panel title="Datasets the labs read">
-      <div className="flex flex-col gap-3">
-        <p className="text-sm text-text">
-          Adds the dataset each lab declares to the dataset library, shared with everyone and kept with its licence, so
-          notebooks find it at ~/datasets. Datasets already there are left as they are. Every dataset added is recorded
-          in the audit log.
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-muted">
+          Adds the dataset each lab declares to the dataset library, shared with everyone and kept with its licence.
+          Datasets already there stay as they are. Every dataset added is recorded in the audit log.
         </p>
         <AddDatasets label="Add every lab's datasets" pending="Adding the labs' datasets" add={addLibraryDatasets} />
       </div>
@@ -222,55 +226,101 @@ function VisibilityButton({ lab }: { lab: LibraryLabSummary }) {
   );
 }
 
+function LabChooser({ labs }: { labs: readonly LibraryLabSummary[] }) {
+  const coverOf = useLabCovers();
+  const [search, setSearch] = useState('');
+  const [subject, setSubject] = useState<SubjectChoice>('all');
+  const shown = labs.filter((lab) => matchesLab(lab.id, lab.title, search, subject));
+  return (
+    <>
+      {labs.length < searchFrom ? null : (
+        <LabFilter
+          codes={labs.map((lab) => lab.id)}
+          subject={subject}
+          onSubject={setSubject}
+          search={<SearchInput label="Search the library" value={search} onChange={setSearch} />}
+        />
+      )}
+      {shown.length === 0 ? (
+        <EmptyState title="No lab matches" detail="Try one word from the title, or choose another subject." />
+      ) : (
+        <LabRows label="Labs in the library">
+          {shown.map((lab) => (
+            <LabRow
+              key={lab.id}
+              cover={coverOf(lab.id)}
+              title={lab.title}
+              to={libraryLabPath(lab.id)}
+              topic={topicOf(lab.id)?.topic ?? lab.domain}
+              facts={[lab.id, deviceOf(lab.id) ?? trackLabels[lab.track], `Version ${String(lab.version)}`]}
+            >
+              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                {lab.status === 'planned' ? <Pill tone="warn">Planned</Pill> : null}
+                {lab.hidden ? <Pill tone="neutral">Hidden from faculty</Pill> : null}
+                <VisibilityButton lab={lab} />
+              </div>
+            </LabRow>
+          ))}
+        </LabRows>
+      )}
+    </>
+  );
+}
+
 function LibraryLabs() {
   const library = useQuery(libraryQuery(noLibraryFilters));
   return (
-    <Panel title="Labs in the library" flush>
-      <div className="flex flex-col gap-3 p-4">
-        <p className="text-sm text-muted">
-          Hide a lab to take it out of the faculty library, for example while it is being fixed. Hiding never changes
-          labs faculty have already copied.
-        </p>
-        <QueryStatus query={library} loading="Loading the lab library" failure="The lab library could not be loaded">
-          {({ labs }) =>
-            labs.length === 0 ? (
-              <EmptyState
-                title="No labs in the library yet"
-                detail="Upload a bundle above. Its labs appear here and in the faculty library."
-              />
-            ) : (
-              <Table
-                caption="Labs in the library"
-                rows={labs}
-                rowKey={(lab) => lab.id}
-                columns={[
-                  {
-                    header: 'Lab',
-                    cell: (lab) => (
-                      <Link to={libraryLabPath(lab.id)} className="font-semibold text-action">
-                        {lab.title}
-                        <span className="ml-2 font-mono font-normal text-muted">{lab.id}</span>
-                      </Link>
-                    ),
-                  },
-                  { header: 'Newest version', cell: (lab) => lab.version, numeric: true },
-                  {
-                    header: 'Status',
-                    cell: (lab) => (lab.status === 'planned' ? <Pill tone="warn">Planned</Pill> : <Pill tone="ok">Ready</Pill>),
-                  },
-                  {
-                    header: 'Faculty can see it',
-                    cell: (lab) =>
-                      lab.hidden ? <Pill tone="neutral">Hidden from faculty</Pill> : <Pill tone="ok">Visible</Pill>,
-                  },
-                  { header: 'Action', cell: (lab) => <VisibilityButton lab={lab} /> },
-                ]}
-              />
-            )
-          }
-        </QueryStatus>
+    <section aria-label="Labs" className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-lg font-medium tracking-tight text-ink">Labs in the library</h2>
+        <p className="text-sm text-muted">Hide a lab to take it out of the faculty library. Copies faculty already made keep working.</p>
       </div>
-    </Panel>
+      <QueryStatus query={library} loading="Loading the lab library" failure="The lab library could not be loaded">
+        {({ labs }) =>
+          labs.length === 0 ? (
+            <EmptyState
+              title="No labs in the library yet"
+              detail="Upload a bundle above. Its labs appear here and in the faculty library."
+            />
+          ) : (
+            <LabChooser labs={labs} />
+          )
+        }
+      </QueryStatus>
+    </section>
+  );
+}
+
+const uploadsShown = 3;
+
+function UploadTable({ caption, uploads }: { caption: string; uploads: readonly LibraryUpload[] }) {
+  return (
+    <Table
+      caption={caption}
+      rows={uploads}
+      rowKey={(upload) => upload.id}
+      columns={[
+        {
+          header: 'File',
+          cell: (upload) => (
+            <div className="flex flex-col gap-0.5">
+              <span className="font-medium break-words text-ink">{upload.file_name}</span>
+              <span className="text-muted">{upload.uploaded_by ?? 'Not recorded'}</span>
+            </div>
+          ),
+        },
+        { header: 'When', cell: (upload) => formatMoment(upload.uploaded_at) },
+        {
+          header: 'Labs',
+          cell: (upload) => (
+            <div className="flex flex-col gap-0.5">
+              <span>{`${String(upload.added)} added`}</span>
+              <span className="text-muted">{`${String(upload.unchanged)} already there`}</span>
+            </div>
+          ),
+        },
+      ]}
+    />
   );
 }
 
@@ -278,47 +328,43 @@ function UploadHistory() {
   const uploads = useQuery(libraryUploadsQuery);
   return (
     <Panel title="Upload history" flush>
-      <div className="p-4">
-        <QueryStatus query={uploads} loading="Loading the upload history" failure="The upload history could not be loaded">
-          {(list) =>
-            list.length === 0 ? (
-              <EmptyState
-                title="No bundle has been uploaded yet"
-                detail="Each upload appears here with who made it and how many labs it added."
-              />
-            ) : (
-              <Table
-                caption="Upload history"
-                rows={list}
-                rowKey={(upload) => upload.id}
-                columns={[
-                  { header: 'File', cell: (upload) => <span className="font-mono">{upload.file_name}</span> },
-                  { header: 'Uploaded by', cell: (upload) => upload.uploaded_by ?? 'Not recorded' },
-                  { header: 'When', cell: (upload) => formatMoment(upload.uploaded_at) },
-                  { header: 'Added', cell: (upload) => upload.added, numeric: true },
-                  { header: 'Already there', cell: (upload) => upload.unchanged, numeric: true },
-                ]}
-              />
-            )
-          }
-        </QueryStatus>
-      </div>
+      <QueryStatus query={uploads} loading="Loading the upload history" failure="The upload history could not be loaded">
+        {(list) =>
+          list.length === 0 ? (
+            <p className="px-6 pb-4 text-sm text-muted">No bundle has been uploaded yet.</p>
+          ) : (
+            <>
+              <UploadTable caption="Upload history" uploads={list.slice(0, uploadsShown)} />
+              {list.length <= uploadsShown ? null : (
+                <details>
+                  <summary className="cursor-pointer px-6 py-3 text-sm font-medium text-ink">
+                    {`Earlier uploads (${String(list.length - uploadsShown)})`}
+                  </summary>
+                  <UploadTable caption="Earlier uploads" uploads={list.slice(uploadsShown)} />
+                </details>
+              )}
+            </>
+          )
+        }
+      </QueryStatus>
     </Panel>
   );
 }
 
 export default function LibraryAdminPage() {
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHead
         title="Manage lab library"
-        subtitle="Upload ready-made labs for faculty to preview and copy. Faculty find them under Teaching, Lab library."
+        subtitle="Ready-made labs for faculty to preview and copy."
         actions={<ButtonLink to="/teaching/library">Open the faculty library</ButtonLink>}
       />
-      <UploadPanel />
-      <LibraryDatasets />
-      <LibraryLabs />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <UploadPanel />
+        <LibraryDatasets />
+      </div>
       <UploadHistory />
-    </div>
+      <LibraryLabs />
+    </>
   );
 }

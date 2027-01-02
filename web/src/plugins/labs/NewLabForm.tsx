@@ -3,13 +3,12 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { currentUserQuery } from '../../shell/useRights';
 import { Button } from '../../ui/Button';
+import { Dialog, DialogActions } from '../../ui/Dialog';
 import { Field, TextArea, TextInput } from '../../ui/Field';
-import { Panel } from '../../ui/Panel';
 import { createLab, type Manifest } from './api';
 import { ManifestFields, defaultManifest } from './ManifestFields';
-import { Steps } from './Steps';
 
-export function NewLabForm() {
+export function NewLabDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [slug, setSlug] = useState('');
@@ -31,11 +30,10 @@ export function NewLabForm() {
   }
 
   return (
-    <Panel title="Create a lab">
-      <form aria-label="New lab" onSubmit={submit} className="flex flex-col gap-3">
-        <Steps current={1} />
-        <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
-          <Field label="Lab code" hint="A short code your students will see, e.g. G21.">
+    <Dialog title="Create a lab" description="Next you add its files, try it and publish it to a batch." wide onClose={onClose}>
+      <form aria-label="New lab" onSubmit={submit} className="flex flex-col gap-5">
+        <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+          <Field label="Lab code" hint="Students see it, for example G21.">
             {(control) => (
               <TextInput
                 {...control}
@@ -62,7 +60,7 @@ export function NewLabForm() {
             )}
           </Field>
         </div>
-        <Field label="Learning objective" hint="One or two sentences. Students read this on the lab page.">
+        <Field label="Learning objective" hint="One or two sentences for the student lab page.">
           {(control) => (
             <TextArea
               {...control}
@@ -80,12 +78,13 @@ export function NewLabForm() {
             {create.error.message}
           </p>
         )}
-        <div>
+        <DialogActions>
+          <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={create.isPending}>
             {create.isPending ? 'Creating the lab' : 'Create lab and continue'}
           </Button>
-        </div>
+        </DialogActions>
       </form>
-    </Panel>
+    </Dialog>
   );
 }

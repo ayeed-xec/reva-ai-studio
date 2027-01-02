@@ -500,8 +500,8 @@ async fn a_confirmed_booking_tells_the_holder_when_their_share_is_theirs() -> Te
         told.first().map(|request| request.facts.clone()),
         Some(BTreeMap::from([
             ("share", "R1".to_owned()),
-            ("starts", "3 Dec 2026, 12:00 IST".to_owned()),
-            ("ends", "3 Dec 2026, 16:00 IST".to_owned()),
+            ("starts", "3 Dec 2026, 12:00".to_owned()),
+            ("ends", "3 Dec 2026, 16:00".to_owned()),
         ]))
     );
     Ok(())

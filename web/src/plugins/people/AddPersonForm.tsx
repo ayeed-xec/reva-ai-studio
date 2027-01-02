@@ -45,12 +45,11 @@ export function AddPersonForm({ onDone }: { onDone: () => void }) {
 
   return (
     <Panel title="Add a person">
-      <form aria-label="Add a person" onSubmit={submit} className="grid gap-3">
+      <form aria-label="Add a person" onSubmit={submit} className="grid gap-5">
         <p className="text-sm text-muted">
-          Add someone before their first sign-in to choose their role. Everyone else becomes a Student when they first
-          sign in.
+          For someone who has not signed in yet. Anyone you do not add becomes a Student at their first sign-in.
         </p>
-        <div className="grid gap-3 md:grid-cols-3 md:items-end">
+        <div className="grid gap-4 md:grid-cols-3 md:items-start">
           <Field label="Name">
             {(control) => (
               <TextInput
@@ -91,10 +90,10 @@ export function AddPersonForm({ onDone }: { onDone: () => void }) {
           </Field>
         </div>
         {teaches ? (
-          <fieldset className="grid gap-1 text-sm">
-            <legend className="font-medium">Classes they teach (optional)</legend>
+          <fieldset className="grid gap-2 text-sm">
+            <legend className="mb-2 font-medium text-ink">Batches they teach (optional)</legend>
             {(cohorts.data ?? []).length === 0 ? (
-              <p className="text-muted">No classes yet. You can add classes later on the Classes page.</p>
+              <p className="text-muted">No batches yet. You can add them to a batch later on the Batches page.</p>
             ) : (
               (cohorts.data ?? []).map((cohort) => (
                 <label key={cohort.id} className="flex items-center gap-2">
@@ -117,12 +116,12 @@ export function AddPersonForm({ onDone }: { onDone: () => void }) {
             )}
           </fieldset>
         ) : null}
-        <div className="flex gap-2">
-          <Button type="submit" variant="primary" disabled={add.isPending}>
-            {add.isPending ? 'Adding' : 'Add person'}
-          </Button>
+        <div className="flex justify-end gap-2">
           <Button onClick={onDone} disabled={add.isPending}>
             Cancel
+          </Button>
+          <Button type="submit" variant="primary" disabled={add.isPending}>
+            {add.isPending ? 'Adding' : 'Add person'}
           </Button>
         </div>
       </form>

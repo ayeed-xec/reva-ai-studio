@@ -23,12 +23,13 @@ interface FieldProps<Kind extends FeaturePolicy["kind"]> {
 function FlagField({ policy, value, onChange }: FieldProps<"flag">) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1 md:col-span-2">
       <label
         htmlFor={id}
-        className="flex items-center gap-2 text-sm font-semibold text-ink"
+        className="flex items-center gap-2 text-sm font-medium text-ink"
       >
         <input
+          className="size-4 accent-action"
           id={id}
           type="checkbox"
           aria-describedby={`${id}-hint`}
@@ -63,11 +64,17 @@ function ChoiceField({ policy, value, onChange }: FieldProps<"choice">) {
   );
 }
 
+function labelWithUnit({ label, unit }: Of<"number">) {
+  return label.toLowerCase().includes(unit.toLowerCase())
+    ? label
+    : `${label} (${unit})`;
+}
+
 function NumberField({ policy, value, onChange }: FieldProps<"number">) {
   const outside = value < policy.min || value > policy.max;
   return (
     <Field
-      label={`${policy.label} (${policy.unit})`}
+      label={labelWithUnit(policy)}
       hint={policy.help}
       error={
         outside
@@ -115,6 +122,7 @@ function BatchList({
         <li key={batch.id}>
           <label className="flex items-center gap-2 text-sm text-text">
             <input
+              className="size-4 accent-action"
               type="checkbox"
               checked={rule.batches.includes(batch.id)}
               onChange={(event) => {
@@ -137,11 +145,12 @@ function BatchesField({ policy, value, onChange }: FieldProps<"batches">) {
   const choices = useQuery(batchChoicesQuery);
   const noneChosen = !value.all && value.batches.length === 0;
   return (
-    <fieldset className="flex flex-col gap-1">
-      <legend className="text-xs font-semibold text-ink">{policy.label}</legend>
+    <fieldset className="flex flex-col gap-2 md:col-span-2">
+      <legend className="text-sm font-medium text-ink">{policy.label}</legend>
       <p className="text-xs text-muted">{policy.help}</p>
       <label className="flex items-center gap-2 text-sm text-text">
         <input
+          className="size-4 accent-action"
           type="radio"
           name={name}
           checked={value.all}
@@ -153,6 +162,7 @@ function BatchesField({ policy, value, onChange }: FieldProps<"batches">) {
       </label>
       <label className="flex items-center gap-2 text-sm text-text">
         <input
+          className="size-4 accent-action"
           type="radio"
           name={name}
           checked={!value.all}

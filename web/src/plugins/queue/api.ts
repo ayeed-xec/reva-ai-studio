@@ -52,3 +52,19 @@ export function resumeJob(id: string): Promise<void> {
 export async function requestWindow(window: NewWindow): Promise<string> {
   return (await answerOf(studioApi.POST('/api/queue/windows', { body: window }))).id;
 }
+
+export const datasetChoicesQuery = queryOptions({
+  queryKey: ['queue', 'datasets'] as const,
+  queryFn: async () => (await answerOf(studioApi.GET('/api/datasets/datasets'))).datasets,
+  retry: false,
+});
+
+export const gpuTimeQuery = queryOptions({
+  queryKey: ['queue', 'gpu-time'] as const,
+  queryFn: async () => (await answerOf(studioApi.GET('/api/booking/researcher/board'))).available_minutes,
+  retry: false,
+});
+
+export function isOpenNow(window: Window, now = Date.now()) {
+  return window.state === 'approved' && Date.parse(window.starts_at) <= now && now < Date.parse(window.ends_at);
+}

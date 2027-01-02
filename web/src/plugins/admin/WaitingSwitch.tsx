@@ -31,11 +31,14 @@ export function WaitingSwitch({ request }: { request: ModelSwitch }) {
 
   return (
     <Panel title={`Waiting on the ${tierLabels[request.tier].toLowerCase()} tier`}>
-      <div className="flex flex-col gap-3">
-        <p className="font-mono text-sm text-ink">{switchSummary(request)}</p>
-        <p className="text-sm text-text">
-          Requested by {personName(request.requested_by)} on {formatMoment(request.requested_at)}: {request.reason}
-        </p>
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-1">
+          <p className="font-mono text-base break-words text-ink">{switchSummary(request)}</p>
+          <p className="text-sm text-text">{request.reason}</p>
+          <p className="text-sm text-muted">
+            Requested by {personName(request.requested_by)} on {formatMoment(request.requested_at)}
+          </p>
+        </div>
         <Field
           label="Note for the record"
           hint="Say what the cluster administrator did, or why the switch is no longer needed."
@@ -51,7 +54,15 @@ export function WaitingSwitch({ request }: { request: ModelSwitch }) {
             />
           )}
         </Field>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            disabled={blank || resolve.isPending}
+            onClick={() => {
+              resolve.mutate('withdrawn');
+            }}
+          >
+            Withdraw
+          </Button>
           <Button
             variant="primary"
             disabled={blank || resolve.isPending}
@@ -60,14 +71,6 @@ export function WaitingSwitch({ request }: { request: ModelSwitch }) {
             }}
           >
             Mark completed
-          </Button>
-          <Button
-            disabled={blank || resolve.isPending}
-            onClick={() => {
-              resolve.mutate('withdrawn');
-            }}
-          >
-            Withdraw
           </Button>
         </div>
         {resolve.error === null ? null : (

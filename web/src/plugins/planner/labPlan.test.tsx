@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { serveApi } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
@@ -79,6 +79,14 @@ function plan(groups: number, turn: number, extra: Partial<LabPlan> = {}): LabPl
 }
 
 describe('lab plan dialog', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-05T06:00:00Z') });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('previews_four_groups_live_and_saves_them', async () => {
     const previews: PlanOverrides[] = [];
     const saved: PlanOverrides[] = [];

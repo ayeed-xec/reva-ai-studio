@@ -17,6 +17,8 @@ pub(crate) enum PeopleError {
     NotTeaching(String),
     #[error("the caller may only read the class list of {0}")]
     ReadOnlyRoster(String),
+    #[error("no student with roll number {0} is on the class list")]
+    NotOnClassList(String),
     #[error("a batch named {0} already exists")]
     CohortNameTaken(String),
     #[error(transparent)]
@@ -57,6 +59,16 @@ pub(crate) enum PeopleError {
     Role(#[from] RoleError),
 }
 
+fn not_on_class_list(roll_number: &str) -> Problem {
+    Problem::new(
+        StatusCode::NOT_FOUND,
+        "student_not_on_class_list",
+        format!(
+            "No student with roll number {roll_number} is on this class list. They may already have been removed; refresh the page."
+        ),
+    )
+}
+
 impl From<PeopleError> for Problem {
     fn from(error: PeopleError) -> Self {
         match error {
@@ -70,6 +82,7 @@ impl From<PeopleError> for Problem {
                 "not_assigned",
                 format!("You do not teach {name}. Ask the AI Lab administrators to add you."),
             ),
+            PeopleError::NotOnClassList(roll_number) => not_on_class_list(&roll_number),
             PeopleError::ReadOnlyRoster(name) => Self::new(
                 StatusCode::FORBIDDEN,
                 "roster_read_only",

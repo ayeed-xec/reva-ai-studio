@@ -1,5 +1,6 @@
 import type { PillTone } from '../../ui/Pill';
 import type { NotebookVersion } from './api';
+import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
 
 export const kindLabels: Record<NotebookVersion['kind'], { label: string; tone: PillTone }> = {
   manual: { label: 'Saved by you', tone: 'info' },
@@ -8,12 +9,23 @@ export const kindLabels: Record<NotebookVersion['kind'], { label: string; tone: 
   before_restore: { label: 'Automatic: before a restore', tone: 'neutral' },
 };
 
+export const AUTO_NOTE = 'Saved automatically';
+
+export function savedWhileWorking(version: NotebookVersion) {
+  return version.kind === 'manual' && version.automatic;
+}
+
+export function kindText(version: NotebookVersion) {
+  return savedWhileWorking(version) ? 'Automatic: while you worked' : kindLabels[version.kind].label;
+}
+
 const moment = new Intl.DateTimeFormat('en-IN', {
+  timeZone: STUDIO_TIME_ZONE,
   day: 'numeric',
   month: 'short',
   hour: '2-digit',
   minute: '2-digit',
-  hour12: false,
+  hourCycle: 'h23',
 });
 
 export function savedAt(version: NotebookVersion) {

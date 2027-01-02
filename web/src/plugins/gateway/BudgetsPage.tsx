@@ -3,15 +3,19 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
-import { Field, Select, TextInput } from '../../ui/Field';
+import { ConfirmButton } from '../../ui/Dialog';
+import { Select, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
 import { Segmented } from '../../ui/Segmented';
+import { SettingRow } from '../../ui/SettingRow';
 import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { directoryQuery } from './api';
+import { SettingField } from './SettingField';
+import { RowAction, TwoLines } from './UsageViews';
 import {
   batchesQuery,
   budgetBookQuery,
@@ -29,6 +33,7 @@ import {
   type TokenBudget,
 } from './usageApi';
 import { formatDateTime } from '../../ui/formatDate';
+import { useUnsaved } from '../../shell/unsaved';
 
 type Kind = BudgetTarget['kind'];
 
@@ -39,6 +44,12 @@ const kinds: readonly { value: Kind; label: string }[] = [
 ];
 
 const kindWords: Record<Kind, string> = { role: 'Role', batch: 'Batch', person: 'Person' };
+
+const removalEffect: Record<Kind, string> = {
+  role: 'People with this role have no limit for this period, unless they or their batch have a budget of their own.',
+  batch: 'People in this batch go back to the budget of their role, if it has one.',
+  person: "This person goes back to their batch's budget, or else their role's, if there is one.",
+};
 
 const actionWords: Record<BudgetChange['action'], string> = {
   set: 'Set a budget',
@@ -84,10 +95,6 @@ function targetOf(draft: Draft): BudgetTarget | null {
   }
 }
 
-function limitWords(budget: TokenBudget) {
-  return budget.limit_tokens === null ? 'No limit' : tokens(budget.limit_tokens);
-}
-
 function targetWords(budget: TokenBudget) {
   if (budget.target.kind === 'role') {
     return roleLabels[budget.target.role] ?? budget.target.role;
@@ -115,47 +122,36 @@ function TargetPicker({ draft, onChange }: { draft: Draft; onChange: (draft: Dra
   const people = useQuery({ ...directoryQuery, enabled: draft.kind === 'person' });
   if (draft.kind === 'role') {
     return (
-      <Field label="Role">
-        {(control) => (
-          <Select
-            {...control}
-            value={draft.role}
-            options={roles.map((role) => ({ value: role, label: roleLabels[role] ?? role }))}
-            onChange={(event) => {
-              onChange({ ...draft, role: event.target.value });
-            }}
-          />
-        )}
-      </Field>
+      <Select
+        aria-label="Role"
+        value={draft.role}
+        options={roles.map((role) => ({ value: role, label: roleLabels[role] ?? role }))}
+        onChange={(event) => {
+          onChange({ ...draft, role: event.target.value });
+        }}
+      />
     );
   }
-  const choices =
-    draft.kind === 'batch'
-      ? (batches.data ?? []).map((batch) => ({ value: batch.id, label: batch.name }))
-      : (people.data ?? []).map((person) => ({ value: person.id, label: person.display_name }));
-  const value = draft.kind === 'batch' ? draft.batch : draft.person;
+  const forBatch = draft.kind === 'batch';
+  const choices = forBatch
+    ? (batches.data ?? []).map((batch) => ({ value: batch.id, label: batch.name }))
+    : (people.data ?? []).map((person) => ({ value: person.id, label: person.display_name }));
   return (
-    <Field label={draft.kind === 'batch' ? 'Batch' : 'Person'}>
-      {(control) => (
-        <Select
-          {...control}
-          value={value}
-          options={[{ value: '', label: draft.kind === 'batch' ? 'Choose a batch' : 'Choose a person' }, ...choices]}
-          onChange={(event) => {
-            onChange(
-              draft.kind === 'batch'
-                ? { ...draft, batch: event.target.value }
-                : { ...draft, person: event.target.value },
-            );
-          }}
-        />
-      )}
-    </Field>
+    <Select
+      aria-label={forBatch ? 'Batch' : 'Person'}
+      value={forBatch ? draft.batch : draft.person}
+      options={[{ value: '', label: forBatch ? 'Choose a batch' : 'Choose a person' }, ...choices]}
+      onChange={(event) => {
+        onChange(forBatch ? { ...draft, batch: event.target.value } : { ...draft, person: event.target.value });
+      }}
+    />
   );
 }
 
 function BudgetForm() {
   const [draft, setDraft] = useState<Draft>(startingDraft);
+  const [kept, setKept] = useState<Draft>(startingDraft);
+  useUnsaved(JSON.stringify(draft) !== JSON.stringify(kept));
   const saving = useBudgetChange(saveBudget, 'The budget is saved.');
   const target = targetOf(draft);
   const needsReason = draft.kind === 'person' && draft.reason.trim() === '';
@@ -174,53 +170,38 @@ function BudgetForm() {
       limit_tokens: draft.unlimited ? null : draft.limit,
       warn_percent: draft.warn,
       reason: draft.reason.trim(),
+    }, {
+      onSuccess: () => {
+        setKept(draft);
+      },
     });
   }
 
   return (
-    <form aria-label="Set a token budget" onSubmit={submit} className="flex flex-col gap-3">
-      <Segmented
-        label="The budget applies to"
-        options={kinds}
-        value={draft.kind}
-        onChange={(kind) => {
-          setDraft({ ...draft, kind });
-        }}
-      />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">
-        <TargetPicker draft={draft} onChange={setDraft} />
-        <Field label="Resets">
-          {(control) => (
-            <Select
-              {...control}
-              value={draft.period}
-              options={[
-                { value: 'day', label: 'Every day at midnight IST' },
-                { value: 'month', label: 'On the 1st of each month' },
-              ]}
-              onChange={(event) => {
-                setDraft({ ...draft, period: event.target.value as BudgetPeriod });
-              }}
-            />
-          )}
-        </Field>
-        <Field label="Counts">
-          {(control) => (
-            <Select
-              {...control}
-              value={draft.measure}
-              options={(['total', 'input', 'output'] as const).map((measure) => ({
-                value: measure,
-                label: measureLabels[measure],
-              }))}
-              onChange={(event) => {
-                setDraft({ ...draft, measure: event.target.value as BudgetMeasure });
-              }}
-            />
-          )}
-        </Field>
-        <Field label="Tokens allowed" error={badLimit ? 'Enter at least 1 token, or choose No limit.' : undefined}>
-          {(control) => (
+    <form aria-label="Set a token budget" onSubmit={submit}>
+      <SettingRow
+        title="Applies to"
+        detail="A person's own budget is used before their batch's, and a batch's before their role's."
+      >
+        <Segmented
+          label="The budget applies to"
+          options={kinds}
+          value={draft.kind}
+          onChange={(kind) => {
+            setDraft({ ...draft, kind });
+          }}
+        />
+        <div className="w-full">
+          <TargetPicker draft={draft} onChange={setDraft} />
+        </div>
+      </SettingRow>
+      <SettingField
+        title="Tokens allowed"
+        detail={`With no limit, usage is measured but this ${kindWords[draft.kind].toLowerCase()} is never stopped.`}
+        error={badLimit ? 'Enter at least 1 token, or choose No limit.' : undefined}
+      >
+        {(control) => (
+          <>
             <TextInput
               {...control}
               type="number"
@@ -232,55 +213,81 @@ function BudgetForm() {
                 setDraft({ ...draft, limit: event.target.valueAsNumber });
               }}
             />
-          )}
-        </Field>
-        <Field label="Warn at (%)" error={badWarn ? 'Choose a percentage from 1 to 99.' : undefined}>
-          {(control) => (
-            <TextInput
-              {...control}
-              type="number"
-              min={1}
-              max={99}
-              inputMode="numeric"
-              value={Number.isNaN(draft.warn) ? '' : String(draft.warn)}
-              onChange={(event) => {
-                setDraft({ ...draft, warn: event.target.valueAsNumber });
-              }}
-            />
-          )}
-        </Field>
-        <Field
-          label="Reason"
-          hint={draft.kind === 'person' ? 'Needed for one person, for example an exam adjustment' : 'Optional'}
-        >
-          {(control) => (
-            <TextInput
-              {...control}
-              value={draft.reason}
-              onChange={(event) => {
-                setDraft({ ...draft, reason: event.target.value });
-              }}
-            />
-          )}
-        </Field>
-      </div>
-      <label className="flex items-center gap-2 text-sm text-text">
-        <input
-          type="checkbox"
-          className="size-4 accent-action"
-          checked={draft.unlimited}
-          onChange={(event) => {
-            setDraft({ ...draft, unlimited: event.target.checked });
-          }}
-        />
-        No limit: measure usage but never stop this {kindWords[draft.kind].toLowerCase()}
-      </label>
-      <p className="text-xs text-muted">
-        {
-          "A person's own budget beats their batch's, and a batch's beats their role's. Saving replaces the budget already set for the same target and period."
-        }
-      </p>
-      <div>
+            <label className="flex items-center gap-2 py-1 text-sm text-text">
+              <input
+                type="checkbox"
+                className="size-4 accent-action"
+                checked={draft.unlimited}
+                onChange={(event) => {
+                  setDraft({ ...draft, unlimited: event.target.checked });
+                }}
+              />
+              No limit
+            </label>
+          </>
+        )}
+      </SettingField>
+      <SettingField title="Counts">
+        {(control) => (
+          <Select
+            {...control}
+            value={draft.measure}
+            options={(['total', 'input', 'output'] as const).map((measure) => ({
+              value: measure,
+              label: measureLabels[measure],
+            }))}
+            onChange={(event) => {
+              setDraft({ ...draft, measure: event.target.value as BudgetMeasure });
+            }}
+          />
+        )}
+      </SettingField>
+      <SettingField title="Resets">
+        {(control) => (
+          <Select
+            {...control}
+            value={draft.period}
+            options={[
+              { value: 'day', label: 'Every day at midnight IST' },
+              { value: 'month', label: 'On the 1st of each month' },
+            ]}
+            onChange={(event) => {
+              setDraft({ ...draft, period: event.target.value as BudgetPeriod });
+            }}
+          />
+        )}
+      </SettingField>
+      <SettingField title="Warn at (%)" error={badWarn ? 'Choose a percentage from 1 to 99.' : undefined}>
+        {(control) => (
+          <TextInput
+            {...control}
+            type="number"
+            min={1}
+            max={99}
+            inputMode="numeric"
+            value={Number.isNaN(draft.warn) ? '' : String(draft.warn)}
+            onChange={(event) => {
+              setDraft({ ...draft, warn: event.target.valueAsNumber });
+            }}
+          />
+        )}
+      </SettingField>
+      <SettingField
+        title="Reason"
+        detail={draft.kind === 'person' ? 'Needed for one person, for example an exam adjustment.' : 'Optional.'}
+      >
+        {(control) => (
+          <TextInput
+            {...control}
+            value={draft.reason}
+            onChange={(event) => {
+              setDraft({ ...draft, reason: event.target.value });
+            }}
+          />
+        )}
+      </SettingField>
+      <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-3 pt-4">
+        <p className="text-sm text-muted">Saving replaces the budget already set for the same target and period.</p>
         <Button
           type="submit"
           variant="primary"
@@ -295,19 +302,48 @@ function BudgetForm() {
 
 function ChangeHistory({ changes }: { changes: readonly BudgetChange[] }) {
   if (changes.length === 0) {
-    return <p className="p-4 text-sm text-muted">No budget has been changed yet.</p>;
+    return <p className="text-sm text-muted">No budget has been changed yet.</p>;
   }
   return (
-    <Table
-      caption="Latest budget changes"
-      rows={changes}
-      rowKey={(change) => change.id}
-      columns={[
-        { header: 'When', cell: (change) => formatDateTime(change.changed_at) },
-        { header: 'Who', cell: (change) => change.changed_by_name ?? change.changed_by },
-        { header: 'What', cell: (change) => actionWords[change.action] },
-        { header: 'Reason', cell: (change) => (change.reason === '' ? 'None given' : change.reason) },
-      ]}
+    <Panel title="Change history" flush>
+      <Table
+        caption="Latest budget changes"
+        rows={changes}
+        rowKey={(change) => change.id}
+        columns={[
+          {
+            header: 'Change',
+            cell: (change) => (
+              <TwoLines
+                main={actionWords[change.action]}
+                more={change.reason === '' ? 'No reason given' : change.reason}
+              />
+            ),
+          },
+          {
+            header: 'Changed by',
+            cell: (change) => (
+              <TwoLines main={change.changed_by_name ?? change.changed_by} more={formatDateTime(change.changed_at)} />
+            ),
+          },
+        ]}
+      />
+    </Panel>
+  );
+}
+
+const perPeriod: Record<BudgetPeriod, string> = { day: 'a day', month: 'a month' };
+
+function budgetName(budget: TokenBudget) {
+  const kind = kindWords[budget.target.kind];
+  return <TwoLines main={targetWords(budget)} more={budget.reason === '' ? kind : `${kind}. ${budget.reason}`} />;
+}
+
+function allowance(budget: TokenBudget) {
+  return (
+    <TwoLines
+      main={budget.limit_tokens === null ? `No ${periodLabels[budget.period].toLowerCase()} limit` : `${tokens(budget.limit_tokens)} ${perPeriod[budget.period]}`}
+      more={`${measureLabels[budget.measure]}, warns at ${String(budget.warn_percent)}%`}
     />
   );
 }
@@ -317,69 +353,72 @@ export default function BudgetsPage() {
   const removing = useBudgetChange(removeBudget, 'The budget is removed.');
   return (
     <>
-      <PageHead
-        title="Token budgets"
-        subtitle="Daily and monthly AI token budgets for each role, batch or person. People see what is left on their My usage page."
-      />
+      <PageHead title="Token budgets" subtitle="People see what is left of their budget on their My usage page." />
       <QueryStatus query={book} loading="Loading the budgets" failure="The budgets could not be loaded">
         {(loaded) => (
-          <div className="flex flex-col gap-4">
-            <Panel title="Enforcement">
-              <p className="flex flex-wrap items-center gap-2 text-sm text-text">
-                {loaded.enforced ? <Pill tone="ok">Enforced</Pill> : <Pill tone="info">Measure only</Pill>}
-                {loaded.enforced
-                  ? 'People are warned once at their warning level and stopped when a budget runs out.'
-                  : 'Usage is measured against the budgets, but nobody is warned or stopped.'}{' '}
-                <Link to="/admin/settings/features" className="text-action">
-                  Change this under Features: Enforce token budgets
+          <>
+            <div className="rounded-lg bg-bg px-6 shadow-cell">
+              <SettingRow
+                title="Enforcement"
+                detail={
+                  loaded.enforced
+                    ? 'People are warned once at their warning level and stopped when a budget runs out.'
+                    : 'Usage is measured against the budgets, but nobody is warned or stopped.'
+                }
+              >
+                <span className="self-start md:self-end">
+                  {loaded.enforced ? <Pill tone="ok">Enforced</Pill> : <Pill tone="info">Measure only</Pill>}
+                </span>
+                <Link to="/admin/settings/features" className="text-sm text-action">
+                  Change Enforce token budgets in Features
                 </Link>
-              </p>
-            </Panel>
-            <Panel title="Budgets" flush>
-              {loaded.budgets.length === 0 ? (
-                <div className="p-4">
-                  <EmptyState
-                    title="No budgets yet"
-                    detail="Without a budget, everyone may use the models as much as the gateway's caps allow."
-                  />
-                </div>
-              ) : (
+              </SettingRow>
+            </div>
+            {loaded.budgets.length === 0 ? (
+              <EmptyState
+                title="No budgets yet"
+                detail="Until you set one below, everyone may use the models as much as the class model limits allow."
+              />
+            ) : (
+              <Panel title="Budgets" flush>
                 <Table
                   caption="Token budgets"
                   rows={loaded.budgets}
                   rowKey={(budget) => budget.id}
                   columns={[
-                    { header: 'Applies to', cell: (budget) => `${kindWords[budget.target.kind]}: ${targetWords(budget)}` },
-                    { header: 'Period', cell: (budget) => periodLabels[budget.period] },
-                    { header: 'Counts', cell: (budget) => measureLabels[budget.measure] },
-                    { header: 'Tokens allowed', numeric: true, cell: limitWords },
-                    { header: 'Warn at', numeric: true, cell: (budget) => `${String(budget.warn_percent)}%` },
-                    { header: 'Reason', cell: (budget) => budget.reason },
+                    { header: 'Applies to', cell: budgetName },
+                    { header: 'Tokens allowed', cell: allowance },
                     {
-                      header: 'Remove',
+                      header: 'Action',
+                      numeric: true,
                       cell: (budget) => (
-                        <Button
-                          disabled={removing.isPending}
-                          aria-label={`Remove the ${periodLabels[budget.period].toLowerCase()} budget for ${targetWords(budget)}`}
-                          onClick={() => {
-                            removing.mutate(budget.id);
-                          }}
-                        >
-                          Remove
-                        </Button>
+                        <RowAction>
+                          <ConfirmButton
+                            size="sm"
+                            danger
+                            disabled={removing.isPending}
+                            title={`Remove the ${periodLabels[budget.period].toLowerCase()} budget for ${targetWords(budget)}?`}
+                            detail={removalEffect[budget.target.kind]}
+                            confirm="Remove budget"
+                            aria-label={`Remove the ${periodLabels[budget.period].toLowerCase()} budget for ${targetWords(budget)}`}
+                            onConfirm={() => {
+                              removing.mutate(budget.id);
+                            }}
+                          >
+                            Remove
+                          </ConfirmButton>
+                        </RowAction>
                       ),
                     },
                   ]}
                 />
-              )}
-            </Panel>
+              </Panel>
+            )}
             <Panel title="Set a budget">
               <BudgetForm />
             </Panel>
-            <Panel title="Change history" flush>
-              <ChangeHistory changes={loaded.changes} />
-            </Panel>
-          </div>
+            <ChangeHistory changes={loaded.changes} />
+          </>
         )}
       </QueryStatus>
     </>

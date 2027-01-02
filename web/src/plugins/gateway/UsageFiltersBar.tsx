@@ -1,8 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Button } from '../../ui/Button';
-import { Field, Select, TextInput } from '../../ui/Field';
 import { Segmented } from '../../ui/Segmented';
 import { useToasts } from '../../ui/toasts';
+import { FilterDate, FilterSelect } from './FilterControls';
 import {
   batchesQuery,
   dayOffset,
@@ -53,9 +53,9 @@ const ranges: readonly { value: RangeChoice; label: string }[] = [
 ];
 
 const buckets: readonly { value: Bucket; label: string }[] = [
-  { value: 'day', label: 'By day' },
-  { value: 'week', label: 'By week' },
-  { value: 'month', label: 'By month' },
+  { value: 'day', label: 'Day' },
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
 ];
 
 function saveFile(document: string, name: string) {
@@ -96,123 +96,99 @@ export function ExportUsage({ filters }: { filters: UsageFilters }) {
 function BatchFilter({ value, onChange }: { value: string; onChange: (batch: string) => void }) {
   const batches = useQuery(batchesQuery);
   return (
-    <Field label="Batch">
-      {(control) => (
-        <Select
-          {...control}
-          value={value}
-          options={[
-            { value: '', label: 'All batches' },
-            ...(batches.data ?? []).map((batch) => ({ value: batch.id, label: batch.name })),
-          ]}
-          onChange={(event) => {
-            onChange(event.target.value);
-          }}
-        />
-      )}
-    </Field>
+    <FilterSelect
+      label="Batch"
+      value={value}
+      options={[
+        { value: '', label: 'All batches' },
+        ...(batches.data ?? []).map((batch) => ({ value: batch.id, label: batch.name })),
+      ]}
+      onChange={onChange}
+    />
   );
 }
 
-interface FiltersBarProps {
+interface FilterProps {
   state: FilterState;
   onChange: (state: FilterState) => void;
-  everyone: boolean;
 }
 
-export function UsageFiltersBar({ state, onChange, everyone }: FiltersBarProps) {
+export function BucketChoice({ state, onChange }: FilterProps) {
   return (
-    <div className="flex flex-col gap-3 rounded-box border border-line bg-side p-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <Segmented
-          label="Date range"
-          options={ranges}
-          value={state.range}
-          onChange={(range) => {
-            onChange({ ...state, range });
-          }}
-        />
-        <Segmented
-          label="Group the chart"
-          options={buckets}
-          value={state.bucket}
-          onChange={(bucket) => {
-            onChange({ ...state, bucket });
-          }}
-        />
-      </div>
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(160px,1fr))] gap-3">
-        {state.range === 'custom' ? (
-          <>
-            <Field label="From">
-              {(control) => (
-                <TextInput
-                  {...control}
-                  type="date"
-                  value={state.from}
-                  max={state.to}
-                  onChange={(event) => {
-                    onChange({ ...state, from: event.target.value });
-                  }}
-                />
-              )}
-            </Field>
-            <Field label="To">
-              {(control) => (
-                <TextInput
-                  {...control}
-                  type="date"
-                  value={state.to}
-                  min={state.from}
-                  onChange={(event) => {
-                    onChange({ ...state, to: event.target.value });
-                  }}
-                />
-              )}
-            </Field>
-          </>
-        ) : null}
-        <Field label="Source">
-          {(control) => (
-            <Select
-              {...control}
-              value={state.source}
-              options={[
-                { value: '', label: 'Every source' },
-                ...sources.map((source) => ({ value: source, label: sourceLabels[source] })),
-              ]}
-              onChange={(event) => {
-                onChange({ ...state, source: event.target.value as UsageSource | '' });
-              }}
-            />
-          )}
-        </Field>
-        {everyone ? (
-          <>
-            <Field label="Role">
-              {(control) => (
-                <Select
-                  {...control}
-                  value={state.role}
-                  options={[
-                    { value: '', label: 'Every role' },
-                    ...roles.map((role) => ({ value: role, label: roleLabels[role] ?? role })),
-                  ]}
-                  onChange={(event) => {
-                    onChange({ ...state, role: event.target.value });
-                  }}
-                />
-              )}
-            </Field>
-            <BatchFilter
-              value={state.batch}
-              onChange={(batch) => {
-                onChange({ ...state, batch });
-              }}
-            />
-          </>
-        ) : null}
-      </div>
+    <Segmented
+      label="Group the chart"
+      options={buckets}
+      value={state.bucket}
+      onChange={(bucket) => {
+        onChange({ ...state, bucket });
+      }}
+    />
+  );
+}
+
+export function UsageFiltersBar({ state, onChange, everyone }: FilterProps & { everyone: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Segmented
+        label="Date range"
+        options={ranges}
+        value={state.range}
+        onChange={(range) => {
+          onChange({ ...state, range });
+        }}
+      />
+      {state.range === 'custom' ? (
+        <>
+          <FilterDate
+            label="From"
+            value={state.from}
+            max={state.to}
+            onChange={(from) => {
+              onChange({ ...state, from });
+            }}
+          />
+          <FilterDate
+            label="To"
+            value={state.to}
+            min={state.from}
+            onChange={(to) => {
+              onChange({ ...state, to });
+            }}
+          />
+        </>
+      ) : null}
+      <FilterSelect
+        label="Source"
+        value={state.source}
+        options={[
+          { value: '', label: 'Every source' },
+          ...sources.map((source) => ({ value: source, label: sourceLabels[source] })),
+        ]}
+        onChange={(source) => {
+          onChange({ ...state, source: source as UsageSource | '' });
+        }}
+      />
+      {everyone ? (
+        <>
+          <FilterSelect
+            label="Role"
+            value={state.role}
+            options={[
+              { value: '', label: 'Every role' },
+              ...roles.map((role) => ({ value: role, label: roleLabels[role] ?? role })),
+            ]}
+            onChange={(role) => {
+              onChange({ ...state, role });
+            }}
+          />
+          <BatchFilter
+            value={state.batch}
+            onChange={(batch) => {
+              onChange({ ...state, batch });
+            }}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

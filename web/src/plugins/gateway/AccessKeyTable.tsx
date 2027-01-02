@@ -3,14 +3,11 @@ import { Table } from '../../ui/Table';
 import type { AccessKey } from './api';
 import { useRevokeAccessKey } from './useAccessKeys';
 import { formatDate } from '../../ui/formatDate';
+import { RowAction, TwoLines } from './UsageViews';
 import { tokens } from './usageApi';
 
-function day(at: string) {
-  return formatDate(at);
-}
-
 function requests({ usage }: AccessKey) {
-  const count = tokens(usage.requests);
+  const count = `${tokens(usage.requests)} ${usage.requests === 1 ? 'request' : 'requests'}`;
   return usage.refused === 0 ? count : `${count} (${tokens(usage.refused)} refused)`;
 }
 
@@ -22,28 +19,43 @@ export function AccessKeyTable({ keys }: { keys: readonly AccessKey[] }) {
       rows={keys}
       rowKey={(key) => key.id}
       columns={[
-        { header: 'Name', cell: (key) => <span className="font-medium text-ink">{key.name}</span> },
-        { header: 'Created', cell: (key) => day(key.created_at) },
-        { header: 'Last used', cell: (key) => (key.last_used_at === null ? 'Never used' : day(key.last_used_at)) },
-        { header: 'Stops working', cell: (key) => day(key.expires_at) },
-        { header: 'Requests', numeric: true, cell: requests },
+        {
+          header: 'Name',
+          cell: (key) => (
+            <TwoLines
+              main={<span className="font-medium">{key.name}</span>}
+              more={`Created ${formatDate(key.created_at)}`}
+            />
+          ),
+        },
+        {
+          header: 'Last used',
+          cell: (key) => (key.last_used_at === null ? 'Never used' : formatDate(key.last_used_at)),
+        },
+        { header: 'Stops working', cell: (key) => formatDate(key.expires_at) },
         {
           header: 'Tokens used',
           numeric: true,
-          cell: (key) => tokens(key.usage.input_tokens + key.usage.output_tokens),
+          cell: (key) => (
+            <TwoLines main={tokens(key.usage.input_tokens + key.usage.output_tokens)} more={requests(key)} />
+          ),
         },
         {
-          header: 'Change',
+          header: 'Action',
+          numeric: true,
           cell: (key) => (
-            <Button
-              aria-label={`Revoke ${key.name}`}
-              disabled={revoking.isPending}
-              onClick={() => {
-                revoking.mutate(key);
-              }}
-            >
-              Revoke
-            </Button>
+            <RowAction>
+              <Button
+                size="sm"
+                aria-label={`Revoke ${key.name}`}
+                disabled={revoking.isPending}
+                onClick={() => {
+                  revoking.mutate(key);
+                }}
+              >
+                Revoke
+              </Button>
+            </RowAction>
           ),
         },
       ]}

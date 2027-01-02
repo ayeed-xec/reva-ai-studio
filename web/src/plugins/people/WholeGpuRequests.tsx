@@ -1,10 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
-import { Table } from '../../ui/Table';
 import { useToasts } from '../../ui/toasts';
 import { decideWindow, windowRequestsKey, windowRequestsQuery, type WindowRequest } from './api';
-import { NothingWaiting, notServedHere, RequestSection } from './RequestSection';
+import { moment } from './batchDates';
+import { RequestCard, RequestList, RequestSection } from './RequestSection';
 
 interface Decision {
   request: WindowRequest;
@@ -12,9 +11,7 @@ interface Decision {
 }
 
 function span(startsAt: string, endsAt: string) {
-  const format = (timestamp: string) =>
-    new Date(timestamp).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-  return `${format(startsAt)} to ${format(endsAt)}`;
+  return `${moment(startsAt)} to ${moment(endsAt)}`;
 }
 
 export function WholeGpuRequests() {
@@ -37,61 +34,50 @@ export function WholeGpuRequests() {
     },
   });
 
-  if (notServedHere(requests.error)) {
-    return null;
-  }
   return (
     <RequestSection
       id="whole-gpu-requests"
       title="Whole-GPU time"
+      query={requests}
       waiting={requests.data?.length}
-      lead="Researchers ask for night and weekend time on more than one GPU share. Approve or decline each request; every decision is recorded with your name."
+      lead="Night and weekend time on more than one GPU share. Every decision is recorded with your name."
     >
-      <QueryStatus query={requests} loading="Loading the requests" failure="The requests could not be loaded">
-        {(list) =>
-          list.length === 0 ? (
-            <NothingWaiting what="whole-GPU time requests" />
-          ) : (
-            <Table
-              caption="Whole-GPU time requests waiting for a decision"
-              rows={list}
-              rowKey={(request) => request.id}
-              columns={[
-                { header: 'Researcher', cell: (request) => request.requester },
-                { header: 'When', cell: (request) => span(request.starts_at, request.ends_at) },
-                { header: 'GPU shares', cell: (request) => String(request.gpu_shares) },
-                { header: 'What it is for', cell: (request) => request.reason },
-                {
-                  header: 'Decision',
-                  cell: (request) => (
-                    <div className="flex gap-2">
-                      <Button
-                        variant="primary"
-                        disabled={decide.isPending}
-                        aria-label={`Approve ${request.requester}'s window`}
-                        onClick={() => {
-                          decide.mutate({ request, approve: true });
-                        }}
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        disabled={decide.isPending}
-                        aria-label={`Decline ${request.requester}'s window`}
-                        onClick={() => {
-                          decide.mutate({ request, approve: false });
-                        }}
-                      >
-                        Decline
-                      </Button>
-                    </div>
-                  ),
-                },
-              ]}
+      {(list) => (
+        <RequestList label="Whole-GPU time requests waiting for a decision">
+          {list.map((request, place) => (
+            <RequestCard
+              key={request.id}
+              person={request.requester}
+              about={span(request.starts_at, request.ends_at)}
+              ask={request.gpu_shares === 1 ? '1 GPU share' : `${String(request.gpu_shares)} GPU shares`}
+              reason={request.reason}
+              actions={
+                <>
+                  <Button
+                    disabled={decide.isPending}
+                    aria-label={`Decline ${request.requester}'s window`}
+                    onClick={() => {
+                      decide.mutate({ request, approve: false });
+                    }}
+                  >
+                    Decline
+                  </Button>
+                  <Button
+                    variant={place === 0 ? 'primary' : 'secondary'}
+                    disabled={decide.isPending}
+                    aria-label={`Approve ${request.requester}'s window`}
+                    onClick={() => {
+                      decide.mutate({ request, approve: true });
+                    }}
+                  >
+                    Approve
+                  </Button>
+                </>
+              }
             />
-          )
-        }
-      </QueryStatus>
+          ))}
+        </RequestList>
+      )}
     </RequestSection>
   );
 }

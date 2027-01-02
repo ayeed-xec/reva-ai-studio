@@ -16,7 +16,7 @@ mod staff;
 mod store;
 mod teachers;
 
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use studio_plugin::{NavEntry, Permission, Plugin, Routes};
 
 use crate::http::{batch, cohorts, compute, teaching};
@@ -217,6 +217,16 @@ impl Plugin for People {
 
 fn batch_routes(routes: Routes) -> Routes {
     routes
+        .route(
+            "/cohorts/{cohort}/students/{roll_number}",
+            MANAGE_COHORTS,
+            delete(cohorts::remove_student),
+        )
+        .route(
+            "/teaching/cohorts/{cohort}/students/{roll_number}",
+            VIEW_OWN_COHORTS,
+            delete(cohorts::remove_student),
+        )
         .route("/batch-requests/mine", VIEW_OWN_COHORTS, get(batch::mine))
         .route(
             "/me/batch",

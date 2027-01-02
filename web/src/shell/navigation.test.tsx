@@ -50,17 +50,19 @@ describe('navigation map', () => {
           'Settings',
           'Audit log',
           'Research',
-          'AI chat',
-          'My account',
-          'Grading',
         ],
       ],
+      ['Teaching', ['Grading']],
+      ['Personal', ['AI chat', 'My account']],
       ['Advanced', ['Cluster console', 'Role permissions', 'Connections', 'Features']],
     ]);
   });
 
   it('shows_a_faculty_member_only_teaching', async () => {
-    expect(await menuOf(facultyNav)).toEqual([[null, ['Home', 'My batches', 'My labs', 'Grading', 'My account']]]);
+    expect(await menuOf(facultyNav)).toEqual([
+      [null, ['Home', 'My batches', 'Build labs', 'Grading']],
+      ['Personal', ['My account']],
+    ]);
   });
 
   it('shows_a_student_only_learning', async () => {
@@ -89,7 +91,10 @@ describe('navigation map', () => {
       ],
     };
 
-    expect(await menuOf(nav)).toEqual([[null, ['Overview', 'AI models', 'Reports', 'Settings', 'My account']]]);
+    expect(await menuOf(nav)).toEqual([
+      [null, ['Overview', 'AI models', 'Reports', 'Settings']],
+      ['Personal', ['My account']],
+    ]);
   });
 
   it('lists_fine_tuning_for_anyone_who_may_open_it_and_never_the_removed_gpu_time_page', async () => {
@@ -104,7 +109,7 @@ describe('navigation map', () => {
     };
     renderStudio({ plugins, nav: student });
     await screen.findByRole('heading', { level: 1, name: /Welcome/ });
-    expect(menu()).toEqual([[null, ['Home', 'My account', 'Fine-tune a model']]]);
+    expect(menu()).toEqual([[null, ['Home', 'Fine-tune a model', 'My account']]]);
     cleanup();
 
     const researcher: ShellNav = { ...student, person: { display_name: 'Diya Patel', roles: ['Researcher'] } };
@@ -150,7 +155,7 @@ describe('page trail', () => {
     await screen.findByRole('heading', { level: 1, name: 'Settings page' });
     const tabs = screen.getByRole('navigation', { name: 'Settings pages' });
     expect(within(tabs).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Limits',
+      'General',
       'Class model limits',
       'Notification messages',
       'Sent notifications',

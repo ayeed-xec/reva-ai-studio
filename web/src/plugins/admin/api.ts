@@ -1,6 +1,7 @@
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { answerOf, refusal, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
+import { fromStudioInput, studioDayAfter } from '../../ui/formatDate';
 
 type Schemas = components['schemas'];
 export type AdminSettings = Schemas['AdminSettings'];
@@ -41,12 +42,15 @@ export const auditAreas: readonly { value: string; label: string }[] = [
   { value: 'finetune', label: 'Fine-tuning' },
   { value: 'gateway', label: 'Class model gateway' },
   { value: 'grading', label: 'Grading' },
+  { value: 'insights', label: 'Insights' },
+  { value: 'kaggle', label: 'Kaggle' },
   { value: 'labs', label: 'Labs' },
   { value: 'models', label: 'Models' },
   { value: 'monitoring', label: 'GPU monitoring' },
   { value: 'notebooks', label: 'Notebooks' },
   { value: 'notifications', label: 'Notifications' },
   { value: 'people', label: 'People and batches' },
+  { value: 'planner', label: 'Calendar and planner' },
   { value: 'queue', label: 'Training queue' },
 ];
 
@@ -110,10 +114,8 @@ export const actorsQuery = queryOptions({
   staleTime: 5 * 60 * 1000,
 });
 
-function localMidnight(date: string, daysLater: number): string {
-  const midnight = new Date(`${date}T00:00:00`);
-  midnight.setDate(midnight.getDate() + daysLater);
-  return midnight.toISOString();
+function studioMidnight(date: string, daysLater: number): string {
+  return fromStudioInput(`${studioDayAfter(date, daysLater)}T00:00`);
 }
 
 interface AuditQuery {
@@ -135,10 +137,10 @@ function auditQuery(filters: AuditFilters): AuditQuery {
     query.action = action;
   }
   if (filters.from !== '') {
-    query.from = localMidnight(filters.from, 0);
+    query.from = studioMidnight(filters.from, 0);
   }
   if (filters.to !== '') {
-    query.to = localMidnight(filters.to, 1);
+    query.to = studioMidnight(filters.to, 1);
   }
   if (filters.area !== '') {
     query.area = filters.area;

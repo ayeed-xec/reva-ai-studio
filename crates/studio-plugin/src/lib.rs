@@ -42,7 +42,9 @@ mod routes;
 
 pub use access::{Caller, Catalogue, Permission, Reach, Scope, UserId};
 pub use bus::{Event, EventBus, Subscription};
-pub use clock::{Clock, ManualClock, SystemClock};
+pub use clock::{
+    Clock, ManualClock, STUDIO_OFFSET, SystemClock, day_text, studio_date, studio_date_time,
+};
 pub use jobs::{
     IdempotencyKey, InvalidIdempotencyKey, Job, JobFailure, JobHandler, JobQueue, JobQueueError,
 };

@@ -17,6 +17,15 @@ pub trait LabShelf: Send + Sync {
         now: OffsetDateTime,
     ) -> Result<Option<LabNotebook>, ShelfError>;
 
+    async fn open_lab_for(
+        &self,
+        lab: Uuid,
+        _batches: &[Uuid],
+        now: OffsetDateTime,
+    ) -> Result<Option<LabNotebook>, ShelfError> {
+        self.open_lab(lab, now).await
+    }
+
     async fn batches_taking(&self, lab: Uuid) -> Result<Vec<Uuid>, ShelfError>;
 
     async fn class_gpu(&self, now: OffsetDateTime) -> Result<ClassGpu, ShelfError>;

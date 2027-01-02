@@ -172,6 +172,22 @@ export function dateSteps(from: string, to: string, everyDays = 1): string[] {
   return dates;
 }
 
+export function monthSteps(from: string, to: string): string[] {
+  const start = new Date(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end) || end < start.getTime()) {
+    return [];
+  }
+  const dates: string[] = [];
+  for (let month = start.getUTCMonth(); ; month += 1) {
+    const at = Date.UTC(start.getUTCFullYear(), month, 1);
+    if (at > end) {
+      return dates;
+    }
+    dates.push(new Date(at).toISOString().slice(0, 10));
+  }
+}
+
 export function emptyRuns(totals: readonly number[], shortest = 2): [number, number][] {
   const runs: [number, number][] = [];
   let begin = -1;

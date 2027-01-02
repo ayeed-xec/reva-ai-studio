@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
+import { SettingRow } from '../../ui/SettingRow';
 import type { NotificationChannel, NotificationPreferences, PreferencesChoice } from './api';
 import { browserOffsetMinutes, clockTime, minuteOfDay, utcOffsetLabel } from './clock';
 
@@ -63,11 +64,11 @@ export function PreferencesForm({ saved, saving, failure, onSave }: PreferencesF
   }
 
   return (
-    <form aria-label="Notification settings" onSubmit={submit} className="flex max-w-lg flex-col gap-4">
-      <Field label="Send my notifications to">
-        {(control) => (
+    <form aria-label="Notification settings" onSubmit={submit} className="flex flex-col">
+      <SettingRow title="Send my notifications to">
+        <div className="w-full">
           <Select
-            {...control}
+            aria-label="Send my notifications to"
             options={channelOptions}
             value={channel}
             onChange={(event) => {
@@ -77,29 +78,28 @@ export function PreferencesForm({ saved, saving, failure, onSave }: PreferencesF
               }
             }}
           />
-        )}
-      </Field>
+        </div>
+      </SettingRow>
       {channel === 'teams' ? (
-        <Field label="Teams channel" hint="Everyone in the channel sees what is posted there.">
-          {(control) => (
+        <SettingRow title="Teams channel" detail="Everyone in the channel sees what is posted there.">
+          <div className="w-full">
             <Select
-              {...control}
+              aria-label="Teams channel"
               options={saved.teams_channels.map((name) => ({ value: name, label: name }))}
               value={teamsChannel}
               onChange={(event) => {
                 setTeamsChannel(event.target.value);
               }}
             />
-          )}
-        </Field>
+          </div>
+        </SettingRow>
       ) : null}
-      <fieldset className="flex flex-col gap-3">
-        <legend className="text-sm font-semibold text-ink">Quiet hours</legend>
-        <p className="text-xs text-muted">
-          Notifications that arrive during quiet hours are sent when they end. Times are in your time zone,{' '}
-          {utcOffsetLabel(offset)}. Leave both empty to receive notifications at any time.
-        </p>
-        <div className="grid grid-cols-2 gap-3">
+      <SettingRow
+        title="Quiet hours"
+        detail={`Notifications are held until quiet hours end. Times are in your time zone, ${utcOffsetLabel(offset)}. Leave both empty to receive them at any time.`}
+      >
+        <fieldset className="grid w-full grid-cols-2 items-start gap-3">
+          <legend className="sr-only">Quiet hours</legend>
           <Field label="Quiet from">
             {(control) => (
               <TextInput
@@ -124,14 +124,14 @@ export function PreferencesForm({ saved, saving, failure, onSave }: PreferencesF
               />
             )}
           </Field>
-        </div>
-      </fieldset>
+        </fieldset>
+      </SettingRow>
       {failure === undefined ? null : (
         <p role="alert" className="text-sm font-medium text-err">
           {failure}
         </p>
       )}
-      <div>
+      <div className="flex justify-end pt-3">
         <Button type="submit" variant="primary" disabled={saving}>
           {saving ? 'Saving' : 'Save notification settings'}
         </Button>

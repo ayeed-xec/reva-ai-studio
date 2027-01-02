@@ -13,10 +13,10 @@ export default function LiveClassPage() {
   const live = useQuery(liveClassQuery(sessionId));
   const session = live.data?.class_session;
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHead
         title={session === undefined ? 'Live class' : `Live class: ${session.name}`}
-        subtitle={`Figures refresh on their own every ${String(liveRefreshMs / 1000)} seconds.`}
+        subtitle={`Updates every ${String(liveRefreshMs / 1000)} seconds.`}
         actions={<ButtonLink to="/teaching/labs">Back to class sessions</ButtonLink>}
       />
       <QueryStatus query={live} loading="Loading the class" failure="The class could not be loaded">
@@ -36,6 +36,6 @@ export default function LiveClassPage() {
           </>
         )}
       </QueryStatus>
-    </div>
+    </>
   );
 }

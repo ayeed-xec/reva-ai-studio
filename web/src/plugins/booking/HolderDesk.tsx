@@ -6,7 +6,8 @@ import { EmptyState } from '../../ui/states';
 import { Segmented } from '../../ui/Segmented';
 import type { AidaptivOffer, BookingAction, BookingBoard, BookingKind } from './api';
 import { BookingList } from './BookingList';
-import { borrowedNote, clockTime, duration, poolNames, shareName, sizesOf, slotSummary, span, stateLabels, weekday } from './format';
+import { borrowedNote, clockTime, dayOf, duration, poolNames, sizesOf, span, stateLabels } from './format';
+import { NextSteps } from './NextSteps';
 import { SlicesNow } from './SlicesNow';
 import { isBookable, SlotPicker } from './SlotPicker';
 
@@ -18,6 +19,8 @@ interface HolderDeskProps {
   onJoinStandby: () => void;
   onAct: (id: string, action: BookingAction) => void;
 }
+
+const STANDBY_MINUTES = 30;
 
 const kinds: readonly { value: BookingKind; label: string }[] = [
   { value: 'gpu', label: 'GPU session' },
@@ -50,7 +53,7 @@ function AidaptivChoice({
 
 function BookingRules({ slotMinutes, borrowFrom }: { slotMinutes: number; borrowFrom: BookingBoard['borrow_from'] }) {
   return (
-    <ul className="flex list-disc flex-col gap-1 pl-4 text-sm text-text">
+    <ul className="flex list-disc flex-col gap-2 pl-4 text-sm text-text">
       <li>{`One upcoming booking at a time, ${duration(slotMinutes)} each.`}</li>
       <li>
         Press Check in (start your session) within 15 minutes of the start, or your time goes to the next person on
@@ -63,7 +66,7 @@ function BookingRules({ slotMinutes, borrowFrom }: { slotMinutes: number; borrow
       </li>
       <li>The session stops when your booking time ends.</li>
       {borrowFrom === null ? null : (
-        <li>{`When every GPU share is booked you can borrow an idle one from the ${poolNames[borrowFrom]}. ${borrowedNote(borrowFrom)}.`}</li>
+        <li>{`When every GPU share is booked you can borrow an idle one from the ${poolNames[borrowFrom]}. It may be taken back with 5 minutes' notice.`}</li>
       )}
     </ul>
   );
@@ -74,8 +77,7 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
   const [picked, setPicked] = useState<BookingKind>('gpu');
   const kind: BookingKind = board.aidaptiv?.can_book === true ? picked : 'gpu';
   const bookable = board.slices.filter((slice) => slice.status !== 'not_bookable');
-  const firstBookable = bookable.at(0);
-  if (firstBookable === undefined) {
+  if (bookable.length === 0) {
     return (
       <EmptyState
         title="No GPU times are open yet"
@@ -87,11 +89,15 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
     board.days.flatMap((day) => day.slots).find((slot) => slot.starts_at === chosen && isBookable(slot)) ?? null;
   const sizes = sizesOf(board);
   const noHours = board.available_minutes === 0;
+  const tooLittle = board.available_minutes < board.slot_minutes;
   const upcoming = board.bookings.find((booking) => booking.state === 'confirmed' || booking.state === 'active');
+  const confirmed = board.bookings.find((booking) => booking.state === 'confirmed');
   const standby = board.bookings.find((booking) => booking.state === 'standby');
+  const taken = confirmed !== undefined || standby !== undefined;
+  const running = board.bookings.some((booking) => booking.state === 'active' && booking.kind === 'gpu');
   if (noHours && board.bookings.length === 0) {
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-8">
         <EmptyState
           title="You need GPU hours before you can book"
           detail={
@@ -109,7 +115,7 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
     );
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-8">
       <KpiRow>
         <Kpi
           label="GPU time left"
@@ -117,9 +123,17 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
           detail={`${duration(board.slot_minutes)} per booking`}
         />
         <Kpi
-          label="Next booking"
-          value={upcoming === undefined ? 'None' : slotSummary(upcoming, sizes)}
-          detail={upcoming === undefined ? 'Pick a time below' : stateLabels[upcoming.state]}
+          label={upcoming?.state === 'active' ? 'Booking now' : 'Next booking'}
+          value={
+            upcoming === undefined || upcoming.starts_at === null || upcoming.ends_at === null
+              ? 'None'
+              : dayOf(upcoming.starts_at)
+          }
+          detail={
+            upcoming === undefined || upcoming.starts_at === null || upcoming.ends_at === null
+              ? 'Pick a time below'
+              : `${span(upcoming.starts_at, upcoming.ends_at)}, ${stateLabels[upcoming.state].toLowerCase()}`
+          }
         />
         <Kpi
           label="Waiting list"
@@ -131,78 +145,92 @@ export function HolderDesk({ board, busy, showSlices, onBook, onJoinStandby, onA
           }
         />
       </KpiRow>
-      {showSlices ? (
-        <Panel title="GPU shares now">
-          <SlicesNow slices={board.slices} />
+      {board.bookings.length === 0 ? null : (
+        <Panel title="My bookings">
+          <BookingList bookings={board.bookings} now={board.read_at} busy={busy} sizes={sizes} onAct={onAct} />
         </Panel>
-      ) : null}
-      {board.aidaptiv === null ? null : <AidaptivChoice offer={board.aidaptiv} kind={kind} onChange={setPicked} />}
-      <ol className="flex list-decimal flex-col gap-0.5 pl-5 text-sm text-text">
-        <li>Pick a time in the table.</li>
-        <li>Press Book this time.</li>
-        <li>When it starts, press Check in (start your session).</li>
-      </ol>
-      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        {noHours ? (
-          <EmptyState
-            title="No GPU hours left"
-            detail="You have used your GPU hours. Ask the AI Lab administrators for more if your project needs them."
+      )}
+      {running ? <NextSteps /> : null}
+      {board.aidaptiv === null || tooLittle ? null : <AidaptivChoice offer={board.aidaptiv} kind={kind} onChange={setPicked} />}
+      {tooLittle ? (
+        <EmptyState
+          title="Not enough GPU time for another booking"
+          detail={
+            confirmed === undefined
+              ? `A booking needs ${duration(board.slot_minutes)} and you have ${duration(board.available_minutes)} left. Ask the AI Lab administrators for more if your project needs it.`
+              : `A booking needs ${duration(board.slot_minutes)} and you have ${duration(board.available_minutes)} left. Your next booking already holds its own time, and cancelling it gives that time back.`
+          }
+          action={
+            board.available_minutes >= STANDBY_MINUTES && !taken ? (
+              <Button disabled={busy} onClick={onJoinStandby}>
+                Join waiting list
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <Panel
+          title={`Pick a ${duration(board.slot_minutes)} booking time`}
+          description="When it starts, you have 15 minutes to check in. After that the time goes to the next person."
+        >
+          <SlotPicker
+            days={board.days}
+            borrowFrom={board.borrow_from}
+            selected={selected?.starts_at ?? null}
+            onSelect={setChosen}
           />
-        ) : (
-          <Panel title={`Pick a ${duration(board.slot_minutes)} booking time`} flush>
-            <div className="p-2">
-              <SlotPicker
-                days={board.days}
-                sliceLabel={shareName(firstBookable.id, sizes)}
-                borrowFrom={board.borrow_from}
-                selected={selected?.starts_at ?? null}
-                onSelect={setChosen}
-              />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3.5 py-3">
-              <div>
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+            <div className="flex max-w-[60ch] flex-col gap-1">
+              <p className="text-base font-medium text-ink">
+                {selected === null
+                  ? 'No time selected'
+                  : `${dayOf(selected.starts_at)}, ${span(selected.starts_at, selected.ends_at)}`}
+              </p>
+              {taken ? (
                 <p className="text-sm text-muted">
-                  {selected === null
-                    ? 'No time selected'
-                    : `Selected ${weekday(selected.starts_at)} ${span(selected.starts_at, selected.ends_at)}`}
+                  {confirmed === undefined
+                    ? 'You are on the waiting list. Leave it under My bookings to book a time yourself.'
+                    : 'You can have one upcoming booking at a time. Cancel it under My bookings to pick another time.'}
                 </p>
-                {kind === 'aidaptiv' ? (
-                  <p className="text-sm text-muted">
-                    An aiDAPTIV session uses your GPU time like any booking. Once you check in, the command to connect
-                    appears under My bookings.
-                  </p>
-                ) : null}
-                {selected?.status === 'full' && board.borrow_from !== null && kind === 'gpu' ? (
-                  <p className="text-sm text-warn">{borrowedNote(board.borrow_from)}</p>
-                ) : null}
-              </div>
-              <div className="flex gap-2">
-                <Button disabled={busy || standby !== undefined} onClick={onJoinStandby}>
-                  Join waiting list
-                </Button>
-                <Button
-                  variant="primary"
-                  disabled={busy || selected === null}
-                  onClick={() => {
-                    if (selected !== null) {
-                      onBook(selected.starts_at, kind);
-                    }
-                  }}
-                >
-                  Book this time
-                </Button>
-              </div>
+              ) : null}
+              {kind === 'aidaptiv' ? (
+                <p className="text-sm text-muted">
+                  An aiDAPTIV session uses your GPU time like any booking. Once you check in, the command to connect
+                  appears under My bookings.
+                </p>
+              ) : null}
+              {selected?.status === 'full' && board.borrow_from !== null && kind === 'gpu' ? (
+                <p className="text-sm text-warn">{borrowedNote(board.borrow_from)}</p>
+              ) : null}
             </div>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busy || taken} onClick={onJoinStandby}>
+                Join waiting list
+              </Button>
+              <Button
+                variant={taken ? 'secondary' : 'primary'}
+                disabled={busy || selected === null || taken}
+                onClick={() => {
+                  if (selected !== null) {
+                    onBook(selected.starts_at, kind);
+                  }
+                }}
+              >
+                Book this time
+              </Button>
+            </div>
+          </div>
+        </Panel>
+      )}
+      <div className={`grid items-start gap-6 ${showSlices ? 'lg:grid-cols-2' : ''}`}>
+        {showSlices ? (
+          <Panel title="GPU shares now">
+            <SlicesNow slices={board.slices} />
           </Panel>
-        )}
-        <div className="flex flex-col gap-4">
-          <Panel title="My bookings">
-            <BookingList bookings={board.bookings} busy={busy} sizes={sizes} onAct={onAct} />
-          </Panel>
-          <Panel title="Booking rules">
-            <BookingRules slotMinutes={board.slot_minutes} borrowFrom={board.borrow_from} />
-          </Panel>
-        </div>
+        ) : null}
+        <Panel title="Booking rules">
+          <BookingRules slotMinutes={board.slot_minutes} borrowFrom={board.borrow_from} />
+        </Panel>
       </div>
     </div>
   );

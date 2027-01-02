@@ -159,8 +159,8 @@ describe('notification templates', () => {
     server.use(serveApi('/api/notifications/templates', { templates: [released] }));
     renderStudio({ plugins, nav: adminNav, path });
 
-    const table = await screen.findByRole('table', { name: 'Notification messages' });
-    const rows = within(table).getAllByRole('row').slice(1);
+    const messages = await screen.findByRole('list', { name: 'Notification messages' });
+    const rows = within(messages).getAllByRole('listitem');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent('Grade released');
     expect(rows[0]).toHaveTextContent('grading.released');
@@ -192,6 +192,55 @@ describe('notification templates', () => {
       { topic: 'grading.released', draft: { subject: 'Your grade is ready', body: released.body } },
     ]);
     expect(screen.getByRole('heading', { name: 'New template' })).toBeInTheDocument();
+  });
+
+  it('asks_before_saving_a_value_the_saved_message_does_not_use', async () => {
+    let saved = 0;
+    server.use(
+      serveApi('/api/notifications/templates', { templates: [released] }),
+      http.put('*/api/notifications/templates/:topic', () => {
+        saved += 1;
+        return HttpResponse.json(released);
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: adminNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Grade released' }));
+    expect(screen.getByText('Values filled in for each person: {{lab}}, {{score}}.')).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), ' {{{{mentor}}');
+    await user.click(screen.getByRole('button', { name: 'Save template' }));
+
+    expect(screen.getByRole('dialog', { name: 'Use {{mentor}}?' })).toBeInTheDocument();
+    expect(saved).toBe(0);
+    await user.click(screen.getByRole('button', { name: 'Save anyway' }));
+    expect(await screen.findByText('Saved the message for Grade released.')).toBeInTheDocument();
+    expect(saved).toBe(1);
+  });
+
+  it('asks_before_an_edited_message_is_dropped', async () => {
+    server.use(serveApi('/api/notifications/templates', { templates: [released] }));
+    const { user } = renderStudio({ plugins, nav: adminNav, path });
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Grade released' }));
+    await user.type(screen.getByRole('textbox', { name: 'Message' }), ' Well done.');
+    await user.click(screen.getByRole('button', { name: 'New template instead' }));
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue(`${released.body} Well done.`);
+    await user.click(screen.getByRole('button', { name: 'New template instead' }));
+    await user.click(screen.getByRole('button', { name: 'Leave without saving' }));
+
+    expect(screen.getByRole('heading', { name: 'New template' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('');
+  });
+
+  it('does_not_let_a_new_template_replace_an_existing_one', async () => {
+    server.use(serveApi('/api/notifications/templates', { templates: [released] }));
+    const { user } = renderStudio({ plugins, nav: adminNav, path });
+
+    await user.type(await screen.findByRole('textbox', { name: 'Topic' }), released.topic);
+
+    expect(screen.getByText(/already has a message/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save template' })).toBeDisabled();
   });
 
   it('shows_why_a_template_was_refused', async () => {
@@ -258,8 +307,8 @@ describe('notification log', () => {
     server.use(serveApi('/api/notifications/deliveries', { deliveries: [delivered, unreachable] }));
     renderStudio({ plugins, nav: adminNav, path });
 
-    const table = await screen.findByRole('table', { name: 'Sent notifications' });
-    const [first, second] = within(table).getAllByRole('row').slice(1);
+    const log = await screen.findByRole('list', { name: 'Sent notifications' });
+    const [first, second] = within(log).getAllByRole('listitem');
     expect(first).toHaveTextContent('Aarav Sharma');
     expect(first).toHaveTextContent('aarav.sharma@example.org');
     expect(first).toHaveTextContent('Delivered');
@@ -269,6 +318,48 @@ describe('notification log', () => {
     expect(second).toHaveTextContent('No address on record');
     expect(second).toHaveTextContent('Failed');
     expect(second).toHaveTextContent('Priya Nair has no email address on record.');
+  });
+
+  it('shows_only_the_deliveries_in_the_chosen_state', async () => {
+    server.use(serveApi('/api/notifications/deliveries', { deliveries: [delivered, unreachable] }));
+    const { user } = renderStudio({ plugins, nav: adminNav, path });
+
+    await user.click(await screen.findByRole('radio', { name: 'Failed 1' }));
+    const rows = within(screen.getByRole('list', { name: 'Sent notifications' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Priya Nair');
+    await user.click(screen.getByRole('radio', { name: 'Waiting 0' }));
+    expect(screen.getByText('No notifications are waiting.')).toBeInTheDocument();
+  });
+
+  it('says_email_is_not_set_up_and_where_people_still_read_the_message', async () => {
+    const unsent: NotificationDelivery = {
+      ...delivered,
+      state: 'failed',
+      delivered_at: null,
+      last_error: 'no delivery route is configured for aarav.sharma@example.org; add it to the notifications settings',
+    };
+    server.use(
+      serveApi(preferencesPath, { ...anyTime, email_ready: false }),
+      serveApi('/api/notifications/deliveries', { deliveries: [unsent] }),
+    );
+    renderStudio({ plugins, nav: adminNav, path });
+
+    expect(await screen.findByText('Email is not set up, so nothing is sent by email.')).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Sent notifications' })).toHaveTextContent(
+      'Email is not set up. The person can read it under My messages.',
+    );
+  });
+
+  it('finds_a_person_in_the_log', async () => {
+    server.use(serveApi('/api/notifications/deliveries', { deliveries: [delivered, unreachable] }));
+    const { user } = renderStudio({ plugins, nav: adminNav, path });
+
+    await user.type(await screen.findByRole('searchbox', { name: 'Find a person or a message' }), 'priya');
+
+    const rows = within(screen.getByRole('list', { name: 'Sent notifications' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent('Priya Nair');
   });
 
   it('says_when_nothing_has_been_sent', async () => {

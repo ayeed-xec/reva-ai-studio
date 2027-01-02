@@ -181,6 +181,7 @@ describe('access keys', () => {
     expect(python).toHaveTextContent(`model="${embedder}"`);
     expect(snippet).toHaveTextContent('Send up to 256 texts at a time');
     expect(snippet).not.toHaveTextContent('No embedding model is running');
+    await user.click(within(snippet).getByText('Show the Python example'));
     await user.click(within(snippet).getByRole('button', { name: 'Copy the python embeddings example' }));
     expect(await navigator.clipboard.readText()).toContain(`client.embeddings.create(\n    model="${embedder}",`);
   });
@@ -204,9 +205,9 @@ describe('access keys', () => {
     openPage();
 
     const table = await screen.findByRole('table', { name: 'Your access keys' });
-    expect(within(table).getByRole('columnheader', { name: 'Requests' })).toBeInTheDocument();
-    expect(within(table).getByRole('cell', { name: '1,240 (3 refused)' })).toBeInTheDocument();
-    expect(within(table).getByRole('cell', { name: '2,00,000' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Tokens used' })).toBeInTheDocument();
+    expect(within(table).getByText('1,240 requests (3 refused)')).toBeInTheDocument();
+    expect(within(table).getByText('2,00,000')).toBeInTheDocument();
     expect(within(table).getByRole('cell', { name: '4 Dec 2026' })).toBeInTheDocument();
   });
 

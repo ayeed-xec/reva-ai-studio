@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { ChartTone } from './AreaChart';
-import { dateSteps, emptyRuns, labelEvery, wholeTicks } from './chartGeometry';
+import { dateSteps, emptyRuns, labelEvery, monthSteps, wholeTicks } from './chartGeometry';
 
 export interface DaySeries {
   name: string;
@@ -15,7 +15,7 @@ interface DayChartProps {
   to: string;
   format: (value: number) => string;
   stacked?: boolean;
-  every?: 'day' | 'week';
+  every?: 'day' | 'week' | 'month';
 }
 
 const toneFill: Record<ChartTone, string> = {
@@ -32,21 +32,27 @@ const height = 220;
 const top = 12;
 const bottom = 30;
 const right = 12;
-const charWidth = 7;
+const charWidth = 10;
 
 export function dayName(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 }
 
-function spanName(dates: readonly string[], [first, last]: [number, number]): string {
+function monthName(date: string): string {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'short', year: 'numeric' });
+}
+
+function spanName(dates: readonly string[], [first, last]: [number, number], name: (date: string) => string): string {
   const start = dates[first] ?? '';
   const end = dates[last] ?? '';
-  return first === last ? dayName(start) : `${dayName(start)} to ${dayName(end)}`;
+  return first === last ? name(start) : `${name(start)} to ${name(end)}`;
 }
 
 export function DayChart({ label, series, from, to, format, stacked = false, every = 'day' }: DayChartProps) {
   const id = useId().replaceAll(':', '');
-  const dates = dateSteps(from, to, every === 'week' ? 7 : 1);
+  const monthly = every === 'month';
+  const name = monthly ? monthName : dayName;
+  const dates = monthly ? monthSteps(from, to) : dateSteps(from, to, every === 'week' ? 7 : 1);
   const grid = series.map((line) => {
     const known = new Map(line.points.map((point) => [point.date, point.value]));
     return dates.map((date) => known.get(date) ?? 0);
@@ -68,7 +74,7 @@ export function DayChart({ label, series, from, to, format, stacked = false, eve
   const quiet = emptyRuns(totals, bars ? 3 : 2);
   const labelStep = labelEvery(dates.length);
   const reading = (index: number) =>
-    `${dayName(dates[index] ?? '')}: ${series.map((line, place) => `${line.name} ${format(grid[place]?.[index] ?? 0)}`).join(', ')}`;
+    `${name(dates[index] ?? '')}: ${series.map((line, place) => `${line.name} ${format(grid[place]?.[index] ?? 0)}`).join(', ')}`;
   const summary = series
     .map((line, place) => `${line.name} ${format((grid[place] ?? []).reduce((sum, value) => sum + value, 0))} in all`)
     .join('. ');
@@ -96,15 +102,15 @@ export function DayChart({ label, series, from, to, format, stacked = false, eve
               strokeDasharray={tick === 0 ? undefined : '2 4'}
               className="stroke-line"
             />
-            <text x={left - 8} y={y(tick) + 4} textAnchor="end" className="fill-text font-mono text-xs tabular-nums">
+            <text x={left - 8} y={y(tick) + 4} textAnchor="end" className="fill-text text-xs max-sm:text-lg tabular-nums max-sm:text-lg">
               {format(tick)}
             </text>
           </g>
         ))}
         {dates.map((date, index) =>
           index % labelStep === 0 ? (
-            <text key={date} x={centre(index)} y={height - 10} textAnchor="middle" className="fill-text text-xs">
-              {dayName(date)}
+            <text key={date} x={centre(index)} y={height - 10} textAnchor="middle" className="fill-text text-xs max-sm:text-lg">
+              {name(date)}
             </text>
           ) : null,
         )}
@@ -115,7 +121,7 @@ export function DayChart({ label, series, from, to, format, stacked = false, eve
             <g key={first}>
               <rect x={x} y={top} width={span} height={plotHeight} fill={`url(#${id}-quiet)`} opacity="0.6" />
               {span >= 60 ? (
-                <text x={x + span / 2} y={top + plotHeight / 2} textAnchor="middle" className="fill-muted text-xs">
+                <text x={x + span / 2} y={top + plotHeight / 2} textAnchor="middle" className="fill-muted text-xs max-sm:text-lg">
                   No use
                 </text>
               ) : null}
@@ -147,7 +153,7 @@ export function DayChart({ label, series, from, to, format, stacked = false, eve
           </ul>
         ) : null}
         {quiet.length === 0 ? null : (
-          <p className="text-muted">{`No use on these days: ${quiet.map((run) => spanName(dates, run)).join(', ')}.`}</p>
+          <p className="text-muted">{`No use ${monthly ? 'in these months' : 'on these days'}: ${quiet.map((run) => spanName(dates, run, name)).join(', ')}.`}</p>
         )}
       </figcaption>
     </figure>

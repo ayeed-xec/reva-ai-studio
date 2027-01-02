@@ -102,6 +102,7 @@ describe('Import GPUs from the cluster', () => {
     expect(await within(dialog).findByText('The cluster does not allow reading nodes')).toBeInTheDocument();
     expect(within(dialog).getByText(/studio-server-rbac.yaml. You can still add GPUs by hand./)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Add a GPU' }));
     expect(screen.getByRole('form', { name: 'Add a GPU' })).toBeInTheDocument();
   });
 

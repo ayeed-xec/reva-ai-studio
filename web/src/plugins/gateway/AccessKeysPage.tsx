@@ -4,7 +4,6 @@ import { StudioApiError } from '../../api/client';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
 import { AccessKeyForm } from './AccessKeyForm';
 import { AccessKeyTable } from './AccessKeyTable';
@@ -39,7 +38,7 @@ export default function AccessKeysPage() {
       : { defaultDays: guide.data.default_lifetime_days, maxDays: guide.data.max_lifetime_days };
   const full = (count: number) => mostKeys !== undefined && count >= mostKeys;
   const [step, setStep] = useState<Step>({ kind: 'list' });
-  const modelWords = useAudience() === 'student' ? 'the class model' : 'the studio models your role may use';
+  const modelWords = useAudience() === 'student' ? 'the class model' : 'the studio models open to your role';
   const refused = keys.error instanceof StudioApiError && keys.error.status === 403;
   const showList = () => {
     setStep({ kind: 'list' });
@@ -52,7 +51,7 @@ export default function AccessKeysPage() {
     <>
       <PageHead
         title="Access keys"
-        subtitle={`An access key lets your own code and coding tools, such as opencode, VS Code or a Python script, use ${modelWords}. Treat it like a password.`}
+        subtitle={`Your own code and coding tools can use ${modelWords}. Treat a key like a password.`}
         actions={
           step.kind === 'list' && keys.data !== undefined && keys.data.length > 0 ? (
             <Button variant="primary" disabled={full(keys.data.length)} onClick={showForm}>
@@ -84,7 +83,7 @@ export default function AccessKeysPage() {
             step.kind === 'list' ? (
               <EmptyState
                 title="You have no access keys yet"
-                detail={`An access key lets your own code, on your laptop, in VS Code or in a notebook, use ${modelWords} without signing in here. Create one to get started.`}
+                detail={`Create one to let your own code, in VS Code, a notebook or a script, use ${modelWords} without signing in here.`}
                 action={
                   <Button variant="primary" onClick={showForm}>
                     Create an access key
@@ -93,15 +92,15 @@ export default function AccessKeysPage() {
               />
             ) : null
           ) : (
-            <Panel title="Your access keys" flush>
+            <div className="flex flex-col gap-3">
               <AccessKeyTable keys={list} />
               {full(list.length) ? (
-                <p className="border-t border-line px-4 py-3 text-sm text-muted">
+                <p className="text-sm text-muted">
                   You have {String(list.length)} access keys, the most allowed. Revoke one you no longer use to create
                   another.
                 </p>
               ) : null}
-            </Panel>
+            </div>
           )
         }
       </QueryStatus>

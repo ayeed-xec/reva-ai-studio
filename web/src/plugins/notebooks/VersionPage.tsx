@@ -10,20 +10,22 @@ import { kindLabels, noteText, savedAt } from './versionLabels';
 
 function VersionView({ page, back, backLabel }: { page: NotebookVersionPage; back: string; backLabel: string }) {
   const { version } = page;
+  const kind = kindLabels[version.kind];
+  const kept = version.kind === 'manual' && page.student_name !== null ? 'Saved by the student' : kind.label;
   const whose = page.student_name === null ? '' : `${page.student_name}, `;
   return (
-    <div className="flex flex-col gap-4">
+    <>
       <PageHead
         title={`${page.lab_title}: version from ${savedAt(version)}`}
         subtitle={`${whose}${noteText(version)}. Read only: nothing you do here changes the notebook.`}
         actions={<ButtonLink to={back}>{backLabel}</ButtonLink>}
       />
       <p className="flex flex-wrap items-center gap-2 text-sm text-text">
-        <Pill tone={kindLabels[version.kind].tone}>{kindLabels[version.kind].label}</Pill>
-        <span>{version.file_name}</span>
+        <Pill tone={kind.tone}>{kept}</Pill>
+        <span className="min-w-0 break-all text-muted">{version.file_name}</span>
       </p>
       <NotebookCells cells={page.cells} />
-    </div>
+    </>
   );
 }
 

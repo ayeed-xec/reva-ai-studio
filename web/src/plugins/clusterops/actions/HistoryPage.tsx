@@ -10,19 +10,30 @@ import { ConsoleLinks } from '../ConsoleLinks';
 import { formatDateTime } from '../../../ui/formatDate';
 
 const columns = [
-  { header: 'When', cell: (record: ClusterActionRecord) => formatDateTime(record.at) },
-  { header: 'Who', cell: (record: ClusterActionRecord) => record.by.display_name ?? 'Unknown person' },
   {
     header: 'Change',
-    cell: (record: ClusterActionRecord) => `${changeWords[record.kind] ?? record.kind} ${record.target}`,
+    cell: (record: ClusterActionRecord) => (
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium text-ink">{`${changeWords[record.kind] ?? record.kind} ${record.target}`}</span>
+        <span className="text-muted">{record.reason}</span>
+      </span>
+    ),
   },
-  { header: 'Why', cell: (record: ClusterActionRecord) => record.reason },
   {
     header: 'Result',
     cell: (record: ClusterActionRecord) => (
-      <span className="flex flex-col gap-1">
+      <span className="flex max-w-[40ch] flex-col items-start gap-1">
         <Pill tone={outcomeWords[record.outcome].tone}>{outcomeWords[record.outcome].label}</Pill>
-        <span className="text-xs text-muted">{record.detail}</span>
+        <span className="text-muted">{record.detail}</span>
+      </span>
+    ),
+  },
+  {
+    header: 'Made by',
+    cell: (record: ClusterActionRecord) => (
+      <span className="flex flex-col gap-0.5">
+        <span>{record.by.display_name ?? 'Unknown person'}</span>
+        <span className="whitespace-nowrap text-muted">{formatDateTime(record.at)}</span>
       </span>
     ),
   },
@@ -34,7 +45,7 @@ export default function HistoryPage() {
     <>
       <PageHead
         title="Change history"
-        subtitle="Every change made from the cluster console: who made it, why, and what happened."
+        subtitle="Every change made from this console, with its reason and result."
       />
       <ConsoleLinks />
       <QueryStatus query={history} loading="Loading the change history" failure="The change history could not be loaded">

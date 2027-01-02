@@ -1,17 +1,14 @@
-import { Button } from '../../ui/Button';
 import { ConfirmButton } from '../../ui/Dialog';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
-import { EmptyState } from '../../ui/states';
 import { Table } from '../../ui/Table';
 import type { BookingPool, LendingSwitches, Loan } from './api';
-import { clockTime, poolNames } from './format';
+import { clockTime, poolNames, span } from './format';
 
 interface Direction {
   lender: BookingPool;
   enabled: boolean;
   label: string;
-  offer: string;
 }
 
 function directions(lending: LendingSwitches): readonly Direction[] {
@@ -20,13 +17,11 @@ function directions(lending: LendingSwitches): readonly Direction[] {
       lender: 'researcher',
       enabled: lending.researcher_lends,
       label: 'Students can borrow idle research GPUs',
-      offer: 'Let students borrow idle research GPUs',
     },
     {
       lender: 'student',
       enabled: lending.student_lends,
       label: 'Researchers can borrow idle student GPUs',
-      offer: 'Let researchers borrow idle student GPUs',
     },
   ];
 }
@@ -50,13 +45,12 @@ interface LendingPanelProps {
 }
 
 export function LendingPanel({ lending, loans, busy, onSwitch }: LendingPanelProps) {
-  const off = directions(lending).find((direction) => !direction.enabled);
   return (
     <Panel title="Borrowing between pools" flush>
-      <ul className="flex flex-col divide-y divide-line border-b border-line">
+      <ul className="flex flex-col divide-y divide-line/70 px-6 pb-3">
         {directions(lending).map((direction) => (
-          <li key={direction.lender} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-            <span className="text-sm text-ink">{direction.label}</span>
+          <li key={direction.lender} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3.5 first:pt-0">
+            <span className="text-base text-ink">{direction.label}</span>
             <span className="flex items-center gap-2">
               <Pill tone={direction.enabled ? 'ok' : 'neutral'}>{`Lending: ${direction.enabled ? 'on' : 'off'}`}</Pill>
               <ConfirmButton
@@ -80,24 +74,9 @@ export function LendingPanel({ lending, loans, busy, onSwitch }: LendingPanelPro
         ))}
       </ul>
       {loans.length === 0 ? (
-        <div className="p-4">
-          <EmptyState
-            title="No GPU has been lent yet"
-            detail="When one pool has no free GPU and lending is on, it can use an idle GPU from the other pool. Each loan is listed here."
-            action={
-              off === undefined ? undefined : (
-                <Button
-                  variant="primary"
-                  disabled={busy}
-                  onClick={() => {
-                    onSwitch(off.lender, true);
-                  }}
-                >
-                  {off.offer}
-                </Button>
-              )
-            }
-          />
+        <div className="flex max-w-[60ch] flex-col gap-1 px-6 pb-4">
+          <h3 className="text-base font-medium text-ink">No GPU has been lent yet</h3>
+          <p className="text-sm text-muted">Each loan of an idle GPU to the other pool is listed here.</p>
         </div>
       ) : (
         <Table
@@ -108,9 +87,12 @@ export function LendingPanel({ lending, loans, busy, onSwitch }: LendingPanelPro
             { header: 'Who', cell: (loan) => loan.borrower_name },
             { header: 'GPU', cell: (loan) => loan.slice_id },
             { header: 'Borrowed from', cell: (loan) => sentenceCase(poolNames[loan.lender_pool]) },
-            { header: 'Starts', cell: (loan) => clockTime(loan.starts_at) },
+            {
+              header: 'Time',
+              cell: (loan) =>
+                loan.ended_at === null ? `From ${clockTime(loan.starts_at)}` : span(loan.starts_at, loan.ended_at),
+            },
             { header: 'Reclaim notice', cell: reclaim },
-            { header: 'Ended', cell: (loan) => (loan.ended_at === null ? 'Not yet' : clockTime(loan.ended_at)) },
           ]}
         />
       )}

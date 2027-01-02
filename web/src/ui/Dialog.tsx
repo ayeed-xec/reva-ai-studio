@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Button } from './Button';
+import { Button, type ButtonSize, type ButtonVariant } from './Button';
 import { Field, TextArea } from './Field';
 
 interface DialogProps {
@@ -69,7 +69,7 @@ export function Dialog({ title, description, onClose, children, wide = false }: 
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description === undefined ? undefined : descriptionId}
-        className={`flex max-h-[calc(100vh-32px)] w-full flex-col gap-4 overflow-y-auto rounded-lg border border-line bg-bg p-5 shadow-pop motion-safe:animate-pop-in ${wide ? 'max-w-2xl' : 'max-w-md'}`}
+        className={`flex max-h-[calc(100vh-32px)] w-full flex-col gap-4 overflow-y-auto text-left rounded-lg border border-line bg-bg p-5 shadow-pop motion-safe:animate-pop-in ${wide ? 'max-w-2xl' : 'max-w-md'}`}
       >
         <div className="flex flex-col gap-1">
           <h2 id={titleId} className="text-md font-semibold text-ink">
@@ -95,6 +95,7 @@ interface ConfirmDialogProps {
   title: string;
   detail: ReactNode;
   confirm: string;
+  dismiss?: string;
   busy?: boolean;
   danger?: boolean;
   onConfirm: () => void;
@@ -105,6 +106,7 @@ export function ConfirmDialog({
   title,
   detail,
   confirm,
+  dismiss = 'Cancel',
   busy = false,
   danger = false,
   onConfirm,
@@ -114,7 +116,7 @@ export function ConfirmDialog({
     <Dialog title={title} onClose={onClose}>
       <div className="text-sm text-text">{detail}</div>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{dismiss}</Button>
         <Button variant={danger ? 'danger' : 'primary'} busy={busy} onClick={onConfirm}>
           {confirm}
         </Button>
@@ -189,10 +191,12 @@ interface ConfirmButtonProps {
   title: string;
   detail: ReactNode;
   confirm: string;
+  dismiss?: string;
   onConfirm: () => void;
   disabled?: boolean;
   danger?: boolean;
-  variant?: 'primary' | 'secondary';
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   'aria-label'?: string;
 }
 
@@ -201,10 +205,12 @@ export function ConfirmButton({
   title,
   detail,
   confirm,
+  dismiss = 'Cancel',
   onConfirm,
   disabled = false,
   danger = false,
   variant = 'secondary',
+  size = 'md',
   'aria-label': label,
 }: ConfirmButtonProps) {
   const [open, setOpen] = useState(false);
@@ -212,6 +218,7 @@ export function ConfirmButton({
     <>
       <Button
         variant={variant}
+        size={size}
         disabled={disabled}
         {...(label === undefined ? {} : { 'aria-label': label })}
         onClick={() => {
@@ -225,6 +232,7 @@ export function ConfirmButton({
           title={title}
           detail={detail}
           confirm={confirm}
+          dismiss={dismiss}
           danger={danger}
           onConfirm={() => {
             setOpen(false);

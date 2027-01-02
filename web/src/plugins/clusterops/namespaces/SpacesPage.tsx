@@ -10,18 +10,24 @@ import { spacesQuery, type ClusterSpace } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
 
 const columns = [
-  { header: 'Space', cell: (space: ClusterSpace) => space.name },
   {
-    header: 'Looked after by the studio',
-    cell: (space: ClusterSpace) => (space.watched ? <Pill tone="info">Yes</Pill> : 'No'),
+    header: 'Space',
+    cell: (space: ClusterSpace) => (
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium text-ink">{space.name}</span>
+        <span className="text-xs text-muted">
+          {space.watched ? 'Looked after by the studio' : 'Not looked after by the studio'}
+        </span>
+      </span>
+    ),
   },
-  { header: 'Programs', cell: (space: ClusterSpace) => String(space.programs), numeric: true },
   {
     header: 'In trouble',
     cell: (space: ClusterSpace) =>
       space.in_trouble === 0 ? 'None' : <Pill tone="err">{`${String(space.in_trouble)} in trouble`}</Pill>,
   },
-  { header: 'GPUs in use', cell: (space: ClusterSpace) => String(space.gpus_in_use), numeric: true },
+  { header: 'Programs', cell: (space: ClusterSpace) => String(space.programs), numeric: true },
+  { header: 'GPUs', cell: (space: ClusterSpace) => String(space.gpus_in_use), numeric: true },
 ];
 
 const systemPrefixes = ['kube-', 'cattle-', 'fleet-', 'calico-', 'tigera-'];
@@ -41,18 +47,20 @@ function SpaceTables({ list }: { list: readonly ClusterSpace[] }) {
   const own = list.filter((space) => !isSystemSpace(space));
   const system = list.filter(isSystemSpace);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col items-stretch gap-4">
       <Table caption="Spaces" columns={columns} rows={own} rowKey={(space) => space.name} />
       {system.length === 0 ? null : (
         <>
-          <Button
-            aria-expanded={showSystem}
-            onClick={() => {
-              setShowSystem(!showSystem);
-            }}
-          >
-            {showSystem ? 'Hide system spaces' : `Show system spaces (${String(system.length)})`}
-          </Button>
+          <div>
+            <Button
+              aria-expanded={showSystem}
+              onClick={() => {
+                setShowSystem(!showSystem);
+              }}
+            >
+              {showSystem ? 'Hide system spaces' : `Show system spaces (${String(system.length)})`}
+            </Button>
+          </div>
           {showSystem ? (
             <>
               <p className="text-sm text-muted">
@@ -73,7 +81,7 @@ export default function SpacesPage() {
     <>
       <PageHead
         title="Spaces"
-        subtitle="The cluster keeps each part of the studio in its own space, such as inference or fine-tuning. Programs in trouble are listed on Fix a problem."
+        subtitle="Each part of the studio runs in its own space. Programs in trouble are listed on Fix a problem."
       />
       <ConsoleLinks />
       <QueryStatus query={spaces} loading="Loading the spaces" failure="The spaces could not be loaded">

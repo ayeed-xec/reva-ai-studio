@@ -1,18 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { StudioApiError } from '../../api/client';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
 import { Panel } from '../../ui/Panel';
-import { Pill } from '../../ui/Pill';
-import { Table } from '../../ui/Table';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { useRestoreVersion, versionsQuery, type NotebookVersion, type RestoredNotebookVersion } from './api';
 import { byteSize } from './jupyter';
-import { keepRule, kindLabels, noteText, savedAt, tooLarge } from './versionLabels';
+import { keepRule, kindText, noteText, savedAt, savedWhileWorking, tooLarge } from './versionLabels';
+
+export class CannotPutBack extends Error {}
 
 const STILL_OPENING = 'Your notebook is still opening. Try again in a moment.';
 
@@ -52,16 +51,16 @@ export function VersionsPanel({ lab, ready, onServer, current, onRestored }: Ver
       flush
       actions={
         comparing === undefined ? (
-          <span className="text-xs text-muted">Pick two versions to compare them</span>
+          <span className="text-xs text-muted">Pick two to compare</span>
         ) : (
-          <ButtonLink to={comparing}>Compare the two picked versions</ButtonLink>
+          <ButtonLink to={comparing}>Compare the two picked</ButtonLink>
         )
       }
     >
       <QueryStatus query={versions} loading="Loading your versions" failure="Your versions could not be loaded">
         {(list) => (
-          <div className="flex flex-col gap-3 p-4">
-            <p className="text-sm text-text">
+          <div className="flex flex-col gap-2 px-6 pb-3">
+            <p className="text-sm text-muted">
               {keepRule(list.keeps)}{' '}
               {ready ? null : 'Start your notebook to save or restore a version.'}
             </p>
@@ -71,52 +70,41 @@ export function VersionsPanel({ lab, ready, onServer, current, onRestored }: Ver
                 detail="Press Save version to keep a copy of your notebook you can come back to. The studio also keeps one when you submit and when your notebook stops."
               />
             ) : (
-              <Table
-                caption="Saved versions of your notebook, newest first"
-                rows={list.versions}
-                rowKey={(version) => version.id}
-                columns={[
-                  {
-                    header: 'Compare',
-                    cell: (version) => (
-                      <input
-                        type="checkbox"
-                        aria-label={`Pick the version from ${savedAt(version)} to compare`}
-                        checked={picked.some((chosen) => chosen.id === version.id)}
-                        onChange={() => {
-                          toggle(version);
+              <ul aria-label="Saved versions of your notebook, newest first" className="flex flex-col divide-y divide-line/70">
+                {list.versions.map((version) => (
+                  <li key={version.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 py-4">
+                    <input
+                      type="checkbox"
+                      aria-label={`Pick the version from ${savedAt(version)} to compare`}
+                      checked={picked.some((chosen) => chosen.id === version.id)}
+                      onChange={() => {
+                        toggle(version);
+                      }}
+                    />
+                    <div className="flex min-w-0 flex-1 basis-44 flex-col gap-0.5">
+                      <span className="text-base font-medium text-ink tabular-nums">{savedAt(version)}</span>
+                      {savedWhileWorking(version) ? null : (
+                        <span className="text-sm break-words text-text">{noteText(version)}</span>
+                      )}
+                      <span className="text-sm text-muted">{kindText(version)}</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <ButtonLink variant="ghost" size="sm" to={`/notebooks/${lab}/versions/${version.id}`}>
+                        Open <span className="sr-only">the version from {savedAt(version)}</span>
+                      </ButtonLink>
+                      <Button
+                        size="sm"
+                        disabled={!ready}
+                        onClick={() => {
+                          setRestoring(version);
                         }}
-                      />
-                    ),
-                  },
-                  { header: 'Saved', cell: (version) => savedAt(version) },
-                  { header: 'Note', cell: (version) => noteText(version) },
-                  {
-                    header: 'How',
-                    cell: (version) => (
-                      <Pill tone={kindLabels[version.kind].tone}>{kindLabels[version.kind].label}</Pill>
-                    ),
-                  },
-                  {
-                    header: 'Action',
-                    cell: (version) => (
-                      <span className="flex gap-2">
-                        <Link className="text-sm font-medium text-action" to={`/notebooks/${lab}/versions/${version.id}`}>
-                          Open <span className="sr-only">the version from {savedAt(version)}</span>
-                        </Link>
-                        <Button
-                          disabled={!ready}
-                          onClick={() => {
-                            setRestoring(version);
-                          }}
-                        >
-                          Restore <span className="sr-only">the version from {savedAt(version)}</span>
-                        </Button>
-                      </span>
-                    ),
-                  },
-                ]}
-              />
+                      >
+                        Restore <span className="sr-only">the version from {savedAt(version)}</span>
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )}
@@ -188,8 +176,12 @@ function RestoreDialog({ lab, version, onServer, current, onRestored, onClose }:
                   show(restoredMessage(restored, onServer), 'ok');
                   onClose();
                 },
-                () => {
-                  fail('The version could not be put into your notebook. Reload the page and try again.');
+                (error: unknown) => {
+                  fail(
+                    error instanceof CannotPutBack
+                      ? error.message
+                      : 'The version could not be put into your notebook. Reload the page and try again.',
+                  );
                 },
               );
             },

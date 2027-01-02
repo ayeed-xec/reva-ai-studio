@@ -62,7 +62,6 @@ export function ClassFigures({ live }: { live: LiveClass }) {
 export function StudentsPanel({ live }: { live: LiveClass }) {
   return (
     <Panel title="Students in this class" flush>
-      <div className="p-4">
         {live.students.length === 0 ? (
           <EmptyState
             title="No students on this class list yet"
@@ -78,10 +77,10 @@ export function StudentsPanel({ live }: { live: LiveClass }) {
               {
                 header: 'Student',
                 cell: (student) => (
-                  <>
-                    <span className="font-semibold text-ink">{student.name}</span>
-                    <span className="ml-2 text-muted">{student.roll_number}</span>
-                  </>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-medium text-ink">{student.name}</span>
+                    <span className="text-muted">{student.roll_number}</span>
+                  </div>
                 ),
               },
               {
@@ -107,7 +106,6 @@ export function StudentsPanel({ live }: { live: LiveClass }) {
             ]}
           />
         )}
-      </div>
     </Panel>
   );
 }
@@ -144,9 +142,9 @@ export function AnswerLengthPanel({ session, live }: { session: string; live: Li
   }
 
   return (
-    <Panel title="Give this class more answer length">
-      <form aria-label="Answer length for this class" onSubmit={submit} className="flex flex-col gap-3">
-        <p className="text-sm text-muted">
+    <Panel title="Answer length">
+      <form aria-label="Answer length for this class" onSubmit={submit} className="flex flex-col gap-5">
+        <p className="max-w-[68ch] text-sm text-muted">
           {raised === null
             ? `Students get ${answerLengthLabel(usual, usual).toLowerCase()} from the model. Pick a longer answer if students need more, or a shorter one to keep the model free for everyone.`
             : `This class gets about ${String(answerWords(raised))} words per answer instead of the usual ${String(answerWords(usual))}.`}{' '}
@@ -172,7 +170,7 @@ export function AnswerLengthPanel({ session, live }: { session: string; live: Li
             {failure.message}
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-row-reverse flex-wrap gap-2">
           <Button type="submit" variant="primary" disabled={save.isPending || selected === current}>
             {save.isPending ? 'Saving the answer length' : 'Save answer length'}
           </Button>

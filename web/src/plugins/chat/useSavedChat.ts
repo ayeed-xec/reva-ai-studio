@@ -40,18 +40,18 @@ export function useSavedChat(turns: readonly Turn[], model: string) {
   const [id, setId] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const current = useRef<string | undefined>(undefined);
-  const savedLength = useRef(0);
+  const savedTurns = useRef<readonly Turn[]>([]);
   const queue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
-    if (turns.length === 0 || turns.length === savedLength.current || !turns.some(answered)) {
+    if (turns.length === 0 || turns === savedTurns.current || !turns.some(answered)) {
       return;
     }
     const kept = turns.map(savedTurn).filter((turn): turn is SavedChatTurn => turn !== undefined);
     if (kept.length !== turns.length) {
       return;
     }
-    savedLength.current = kept.length;
+    savedTurns.current = turns;
     const form: ChatConversationForm = { model, turns: kept };
     queue.current = queue.current.then(async () => {
       try {
@@ -71,9 +71,9 @@ export function useSavedChat(turns: readonly Turn[], model: string) {
   return {
     id,
     failure,
-    reset: (next?: { id: string; length: number }) => {
+    reset: (next?: { id: string; turns: readonly Turn[] }) => {
       current.current = next?.id;
-      savedLength.current = next?.length ?? 0;
+      savedTurns.current = next?.turns ?? [];
       setId(next?.id);
       setFailure(undefined);
     },

@@ -29,16 +29,13 @@ test('mentor signs in and sees the teaching pages first, then every other page t
     assert.deepEqual(menu.main, [
       'Home',
       'My batches',
-      'My labs',
+      'Build labs',
       'Timetable and booking',
       'Live class',
       'Grading',
       'Reports',
-      'My account',
-      'My notebooks',
-      'AI chat',
-      'AI models',
     ]);
+    assert.deepEqual(menu.personal, ['My notebooks', 'AI chat', 'AI models', 'My account']);
     assert.deepEqual(menu.advanced, []);
   });
 });
@@ -47,14 +44,15 @@ test('mentor builds a lab with two CPU and one GPU experiment, trials it and pub
   const cohortId = needState('cohortId');
   const batchName = needState('batchName');
   await withPage(mentor(), t, async (page) => {
-    await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'My labs' }).click();
+    await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'Build labs' }).click();
     await page.getByRole('heading', { name: 'Build labs', level: 1 }).waitFor();
+    await page.getByRole('button', { name: 'Create a lab' }).click();
     const form = page.getByRole('form', { name: 'New lab' });
     await form.getByLabel('Lab code').fill('J21');
     await form.getByLabel('Title').fill(labTitle);
     await form.getByLabel('Learning objective').fill('Clean, plot and train a small regression model.');
     await form.getByRole('button', { name: 'Create lab and continue' }).click();
-    await page.getByRole('heading', { name: `${labTitle} · J21`, level: 1 }).waitFor();
+    await page.getByRole('heading', { name: labTitle, level: 1 }).waitFor();
     const labId = page.url().split('/').pop();
 
     await page.getByLabel('Add files').setInputFiles([join(fixtures, 'notebook.ipynb'), join(fixtures, 'checks.py')]);
@@ -75,7 +73,7 @@ test('mentor builds a lab with two CPU and one GPU experiment, trials it and pub
       await editor.getByLabel('AI help').selectOption(experiment.help);
       await editor.getByRole('button').first().click();
       await editor.waitFor({ state: 'detached' });
-      await page.getByRole('cell', { name: experiment.title, exact: true }).waitFor();
+      await page.getByRole('table', { name: 'Experiments' }).getByRole('cell', { name: new RegExp(`^\\d+\\. ${experiment.title}`) }).waitFor();
     }
     for (const experiment of experiments) {
       await page.getByLabel(`Solution for ${experiment.title}`).setInputFiles(join(fixtures, 'solution.py'));
@@ -88,10 +86,14 @@ test('mentor builds a lab with two CPU and one GPU experiment, trials it and pub
       return all.length === 3 && all.every((item) => item.has_solution && item.has_checks);
     }, 'every experiment has its private solution and checks');
 
+    const steps = page.getByRole('navigation', { name: 'Lab steps' });
+    await steps.getByRole('button', { name: /^Test/ }).click();
     await page.getByRole('button', { name: 'Try this lab' }).click();
     await page.getByText(/The solution scored \d+ of \d+ marks\./).waitFor({ timeout: 120000 });
+    await steps.getByRole('button', { name: /^Content/ }).click();
     await page.getByRole('region', { name: 'Before booking' }).getByText('Trial passed').waitFor({ timeout: 30000 });
 
+    await steps.getByRole('button', { name: /^Publish/ }).click();
     const publish = page.getByRole('form', { name: 'Publish' });
     await publish.getByLabel('Batch').selectOption({ label: batchName });
     await publish.getByLabel('Opens').fill(localInput(new Date(Date.now() - 3600000)));
@@ -126,14 +128,15 @@ test('mentor previews the booking for the batch: groups, turns and GPU minutes p
   await withPage(mentor(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'Timetable and booking' }).click();
     await page.getByRole('heading', { name: 'Timetable and booking', level: 1 }).waitFor();
-    await page.getByLabel('Batch').selectOption({ label: batchName });
-    await page.getByLabel('Lab').selectOption({ label: labTitle });
-    await page.getByLabel('Starts at').fill(localInput(bookingStart));
-    await page.getByLabel('Minutes').fill('180');
-    await page.getByLabel('Repeat weeks').fill('0');
-    await page.getByRole('button', { name: 'Preview' }).click();
-    const preview = page.getByRole('region', { name: 'Preview' });
-    await preview.waitFor();
+    const booking = page.getByRole('form', { name: 'Book a lab' });
+    await booking.getByLabel('Batch', { exact: true }).selectOption({ label: batchName });
+    await booking.getByLabel('Lab', { exact: true }).selectOption({ label: labTitle });
+    await booking.getByLabel('Starts at', { exact: true }).fill(localInput(bookingStart));
+    await booking.getByLabel('Minutes', { exact: true }).fill('180');
+    await booking.getByLabel('Repeat weeks', { exact: true }).fill('0');
+    await booking.getByRole('button', { name: 'Preview' }).click();
+    const preview = page.getByRole('form', { name: 'Book a lab' });
+    await preview.getByRole('heading', { name: 'Ready to book' }).waitFor();
     const facts = await definitions(preview);
     t.diagnostic(`preview: ${JSON.stringify(facts)}`);
     assert.equal(facts['GPU seats'], '32', 'eight 24 GB shares at four students a share give 32 seats');
@@ -144,9 +147,9 @@ test('mentor previews the booking for the batch: groups, turns and GPU minutes p
     assert.match(facts['GPU minutes per student'], /^\d+/);
     assert.ok(Number.parseInt(facts['GPU minutes per student'], 10) >= 20, 'each student gets the GPU experiment minutes');
     await page.getByRole('button', { name: 'Confirm booking' }).click();
-    const booked = page.getByRole('region', { name: 'Booked' });
-    await booked.waitFor();
-    await booked.getByRole('list', { name: 'Sessions' }).getByText('Confirmed').waitFor();
+    const booked = page.getByRole('form', { name: 'Book a lab' });
+    await booked.getByRole('heading', { name: 'Booked', exact: true }).waitFor();
+    await page.getByRole('list', { name: 'Sessions' }).getByText('Confirmed').waitFor();
   });
   const api = await Api.signIn(mentor());
   const calendar = await api.get(window(bookingStart, 4));
@@ -232,7 +235,7 @@ test('mentor reviews the automatic marks and releases the grades', async (t) => 
     await page.getByRole('link', { name: new RegExp(labTitle) }).first().click();
     await page.getByRole('button', { name: 'Release grades' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Release grades now' }).click();
-    await page.getByRole('button', { name: /^Released / }).waitFor();
+    await page.getByText(/^Released /).first().waitFor();
   });
 });
 

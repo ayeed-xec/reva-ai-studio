@@ -1,5 +1,6 @@
 import { Pill, type PillTone } from '../../ui/Pill';
 import type { JobState, WindowState } from './api';
+import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
 
 const jobLabels: Record<JobState, string> = {
   waiting: 'Waiting',
@@ -37,8 +38,15 @@ export function WindowStatePill({ state }: { state: WindowState }) {
   return <Pill tone={windowTones[state]}>{windowLabels[state]}</Pill>;
 }
 
+const moment = new Intl.DateTimeFormat('en-GB', {
+  timeZone: STUDIO_TIME_ZONE,
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
 export function span(startsAt: string, endsAt: string) {
-  const format = (timestamp: string) =>
-    new Date(timestamp).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-  return `${format(startsAt)} to ${format(endsAt)}`;
+  return `${moment.format(new Date(startsAt))} to ${moment.format(new Date(endsAt))}`;
 }

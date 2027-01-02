@@ -2,11 +2,11 @@ import type { BookingDay, BookingPool, BookingSlot } from './api';
 import { dayLabel, poolNames, span } from './format';
 
 const cellLook: Record<BookingSlot['status'], string> = {
-  free: 'border-line bg-bg text-ink hover:bg-hover',
-  yours: 'border-info bg-info-bg text-info',
-  full: 'border-line bg-side text-muted',
-  past: 'border-line bg-side text-muted',
-  in_progress: 'border-line bg-side text-muted',
+  free: 'border-line-strong bg-bg font-medium text-ink hover:bg-side',
+  yours: 'border-transparent bg-info-bg font-medium text-info',
+  full: 'border-transparent bg-side text-muted',
+  past: 'border-transparent bg-side text-muted',
+  in_progress: 'border-transparent bg-side text-muted',
 };
 
 function isBorrowable(slot: BookingSlot): boolean {
@@ -38,15 +38,14 @@ function headline(slot: BookingSlot): string {
 interface SlotCellProps {
   slot: BookingSlot;
   day: string;
-  sliceLabel: string;
   borrowFrom: BookingPool | null;
   selected: boolean;
   onSelect: (startsAt: string) => void;
 }
 
-function SlotCell({ slot, day, sliceLabel, borrowFrom, selected, onSelect }: SlotCellProps) {
-  const look = selected ? 'border-action bg-tint text-ink' : isBorrowable(slot) ? cellLook.free : cellLook[slot.status];
-  const detail = isBorrowable(slot) && borrowFrom !== null ? `From the ${poolNames[borrowFrom]}` : sliceLabel;
+function SlotCell({ slot, day, borrowFrom, selected, onSelect }: SlotCellProps) {
+  const look = selected ? 'border-action bg-tint font-medium text-ink' : isBorrowable(slot) ? cellLook.free : cellLook[slot.status];
+  const lender = isBorrowable(slot) && borrowFrom !== null ? `From the ${poolNames[borrowFrom]}` : null;
   return (
     <button
       type="button"
@@ -56,23 +55,22 @@ function SlotCell({ slot, day, sliceLabel, borrowFrom, selected, onSelect }: Slo
       onClick={() => {
         onSelect(slot.starts_at);
       }}
-      className={`w-full rounded-box border px-2.5 py-1.5 text-left disabled:cursor-not-allowed ${look}`}
+      className={`min-h-11 w-full min-w-28 rounded-box border px-3 py-1.5 text-left text-sm disabled:cursor-not-allowed ${look}`}
     >
-      <span className="block text-sm font-semibold">{headline(slot)}</span>
-      <span className="block text-xs">{isBookable(slot) ? detail : '—'}</span>
+      <span className="block">{headline(slot)}</span>
+      {lender === null ? null : <span className="block text-xs font-normal text-muted">{lender}</span>}
     </button>
   );
 }
 
 interface SlotPickerProps {
   days: readonly BookingDay[];
-  sliceLabel: string;
   borrowFrom: BookingPool | null;
   selected: string | null;
   onSelect: (startsAt: string) => void;
 }
 
-export function SlotPicker({ days, sliceLabel, borrowFrom, selected, onSelect }: SlotPickerProps) {
+export function SlotPicker({ days, borrowFrom, selected, onSelect }: SlotPickerProps) {
   const times = days[0]?.slots ?? [];
   return (
     <div className="overflow-x-auto">
@@ -80,11 +78,11 @@ export function SlotPicker({ days, sliceLabel, borrowFrom, selected, onSelect }:
         <caption className="sr-only">Times you can book</caption>
         <thead>
           <tr>
-            <th scope="col" className="px-2 py-2 text-left text-xs font-semibold text-muted">
+            <th scope="col" className="px-2 py-2 text-left text-sm font-normal text-muted">
               Time
             </th>
             {days.map((day, index) => (
-              <th key={day.date} scope="col" className="px-2 py-2 text-left text-xs font-semibold text-muted">
+              <th key={day.date} scope="col" className="px-2 py-2 text-left text-sm font-normal text-muted">
                 {dayLabel(day.date, index)}
               </th>
             ))}
@@ -104,7 +102,6 @@ export function SlotPicker({ days, sliceLabel, borrowFrom, selected, onSelect }:
                       <SlotCell
                         slot={slot}
                         day={dayLabel(day.date, index)}
-                        sliceLabel={sliceLabel}
                         borrowFrom={borrowFrom}
                         selected={slot.starts_at === selected}
                         onSelect={onSelect}

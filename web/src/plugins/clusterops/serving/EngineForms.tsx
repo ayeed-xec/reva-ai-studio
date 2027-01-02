@@ -158,7 +158,7 @@ function ModelFields({ draft, setDraft }: { draft: ModelDraft; setDraft: (draft:
       </label>
       <details className="md:col-span-2">
         <summary className="cursor-pointer text-sm font-medium text-ink">Advanced (defaults are fine)</summary>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
+        <div className="mt-4 grid items-start gap-x-8 gap-y-5 md:grid-cols-2">
           <Text
             label="Longest request (tokens)"
             hint="Leave empty to use the model's own limit."
@@ -204,14 +204,14 @@ function Shell({
     <Panel title={title} actions={onCancel === undefined ? undefined : <Button onClick={onCancel}>Cancel</Button>}>
       <form
         aria-label={title}
-        className="grid gap-3 md:grid-cols-2"
+        className="grid items-start gap-x-8 gap-y-5 md:grid-cols-2"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           onSubmit();
         }}
       >
         {children}
-        <div className="flex items-end">
+        <div className="flex justify-end md:col-span-2">
           <Button type="submit" variant="primary">
             {submit}
           </Button>
@@ -322,10 +322,10 @@ export function SettingsForm({
   const [draft, setDraft] = useState(startingDraft(engine));
   return (
     <Panel title={`Settings of ${engine.name}`} actions={<Button onClick={onCancel}>Cancel</Button>}>
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-8">
         <form
           aria-label="Memory settings"
-          className="grid gap-3 md:grid-cols-2"
+          className="grid items-start gap-x-8 gap-y-5 md:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault();
             onReview({
@@ -353,13 +353,13 @@ export function SettingsForm({
               setDraft({ ...draft, longest });
             }}
           />
-          <div>
+          <div className="flex justify-end md:col-span-2">
             <Button type="submit">Review memory settings</Button>
           </div>
         </form>
         <form
           aria-label="Tool calling"
-          className="grid gap-3 md:grid-cols-2"
+          className="grid items-start gap-x-8 gap-y-5 md:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault();
             onReview({
@@ -383,7 +383,7 @@ export function SettingsForm({
               setDraft({ ...draft, template });
             }}
           />
-          <div>
+          <div className="flex justify-end md:col-span-2">
             <Button type="submit">Review tool calling</Button>
           </div>
         </form>

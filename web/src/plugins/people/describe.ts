@@ -16,6 +16,10 @@ export function roleLabel(member: BatchTeacher) {
   return member.role === 'teacher' ? 'Teacher' : 'Teaching assistant';
 }
 
+export function programmeAndYear(cohort: CohortSummary) {
+  return `${cohort.programme ?? 'Any programme'}, year ${String(cohort.year_of_study)}`;
+}
+
 export function cohortSubtitle(cohort: CohortSummary) {
-  return `${cohort.programme ?? 'Any programme'} · Year ${String(cohort.year_of_study)} · ${students(cohort.enrolled)}`;
+  return `${programmeAndYear(cohort)}, ${students(cohort.enrolled)}`;
 }

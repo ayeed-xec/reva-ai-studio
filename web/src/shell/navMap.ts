@@ -1,21 +1,52 @@
 export type MenuRole = 'student' | 'mentor' | 'admin' | 'researcher';
 
+export const teachingGroup = 'Teaching';
+export const personalGroup = 'Personal';
 export const advancedGroup = 'Advanced';
+
+export const menuGroups = [null, teachingGroup, personalGroup, advancedGroup] as const;
 
 export interface MenuPage {
   path: string;
   label: string;
+  words?: string;
 }
 
 export interface MenuItem {
   label: string;
   pages: readonly MenuPage[];
-  group?: typeof advancedGroup;
+  group?: Exclude<(typeof menuGroups)[number], null>;
 }
 
 export const accountPath = '/account';
 
-const page = (path: string, label: string): MenuPage => ({ path, label });
+const searchWords: Partial<Record<string, string>> = {
+  '/admin/settings/sign-in': 'password microsoft entra sso login',
+  '/admin/settings': 'settings help contact administrators',
+  '/admin/notifications/templates': 'email templates',
+  '/admin/notifications/deliveries': 'email log failed',
+  '/admin/requests': 'requests approve reject',
+  '/admin/access': 'roles access rights',
+  '/admin/settings/connections': 'jupyter model server cluster status',
+  '/admin/settings/features': 'turn on off',
+  '/access-keys': 'api key opencode token',
+  '/grading': 'marks results submit feedback',
+  '/grading/review': 'marks submissions grade release',
+  '/planner/practice': 'gpu time request extra',
+  '/planner/booking': 'schedule calendar class',
+  '/reports/weekly': 'attendance excel pdf',
+  '/admin/users': 'users students faculty accounts',
+  '/admin/budgets': 'limits tokens',
+  '/settings/notifications': 'email quiet hours',
+  '/messages': 'inbox news',
+  '/chat': 'assistant ask help',
+  '/batches': 'students class',
+};
+
+const page = (path: string, label: string): MenuPage => {
+  const words = searchWords[path];
+  return words === undefined ? { path, label } : { path, label, words };
+};
 
 const home = page('/', 'Home');
 const myAccount: MenuItem = {
@@ -52,7 +83,7 @@ const mentorMenu: readonly MenuItem[] = [
     pages: [page('/batches', 'My batches'), page('/notebooks/students', 'Student notebooks')],
   },
   {
-    label: 'My labs',
+    label: 'Build labs',
     pages: [page('/teaching/labs', 'Build labs'), page('/teaching/library', 'Lab library')],
   },
   { label: 'Timetable and booking', pages: timetableAndBooking },
@@ -104,7 +135,7 @@ const adminMenu: readonly MenuItem[] = [
   {
     label: 'Settings',
     pages: [
-      page('/admin/settings', 'Limits'),
+      page('/admin/settings', 'General'),
       page('/admin/settings/gpu', 'GPU and planning'),
       page('/admin/budgets', 'Token budgets'),
       page('/admin/gateway', 'Class model limits'),
@@ -114,6 +145,7 @@ const adminMenu: readonly MenuItem[] = [
       page('/admin/settings/sign-in', 'Sign-in'),
       page('/admin/datasets', 'Dataset storage'),
       page('/admin/library', 'Manage lab library'),
+      page('/admin/backups', 'Backups'),
     ],
   },
   { label: 'Audit log', pages: [page('/admin/audit', 'Audit log')] },

@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { useRights } from '../../shell/useRights';
+import { Button } from '../../ui/Button';
+import { Dialog } from '../../ui/Dialog';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
-import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
 import { catalogueQuery, modelsOffQuery, SWITCH_MODELS, switchesQuery, switchModel } from './api';
 import { SwitchHistory } from './SwitchHistory';
@@ -12,6 +14,10 @@ import { TierPanel, type ModelAvailability } from './TierPanel';
 import { WaitingSwitch } from './WaitingSwitch';
 
 export default function ModelCataloguePage() {
+  const [requesting, setRequesting] = useState(false);
+  const closeRequest = () => {
+    setRequesting(false);
+  };
   const catalogue = useQuery(catalogueQuery);
   const switches = useQuery(switchesQuery);
   const canSwitch = useRights().everywhere(SWITCH_MODELS);
@@ -43,52 +49,63 @@ export default function ModelCataloguePage() {
             switching.mutate({ model, on });
           },
         };
+  const waiting = (switches.data ?? []).filter((request) => request.state === 'requested');
   return (
     <>
       <PageHead
         title="Models people can use"
-        subtitle="Models each router tier serves now. Turning a model off stops the gateway offering it, chat and embedding models alike; it stays loaded on the cluster. A switch is a request to the cluster administrator; nothing on the cluster changes from this page."
+        subtitle="Turning a model off stops people using it. It stays loaded on the cluster."
+        actions={
+          catalogue.data === undefined ? undefined : (
+            <Button
+              variant={waiting.length === 0 ? 'primary' : 'secondary'}
+              onClick={() => {
+                setRequesting(true);
+              }}
+            >
+              Request a model switch
+            </Button>
+          )
+        }
       />
+      {requesting && catalogue.data !== undefined ? (
+        <Dialog
+          wide
+          title="Request a model switch"
+          description="Nothing changes on the cluster until its administrator makes the switch."
+          onClose={closeRequest}
+        >
+          <SwitchRequestForm tiers={catalogue.data} onDone={closeRequest} />
+        </Dialog>
+      ) : null}
+      {waiting.map((request) => (
+        <WaitingSwitch key={request.id} request={request} />
+      ))}
       <QueryStatus query={catalogue} loading="Loading the model catalogue" failure="The model catalogue could not be loaded">
         {(tiers) => (
-          <>
-            <div className="grid gap-4 lg:grid-cols-2">
-              {tiers.map((tier) => (
-                <TierPanel
-                  key={tier.tier}
-                  tier={tier}
-                  availability={availability}
-                  onRetry={() => {
-                    void catalogue.refetch();
-                  }}
-                />
-              ))}
-            </div>
-            <Panel title="Request a model switch">
-              <SwitchRequestForm tiers={tiers} />
-            </Panel>
-          </>
+          <div className="flex flex-col gap-6">
+            {tiers.map((tier) => (
+              <TierPanel
+                key={tier.tier}
+                tier={tier}
+                availability={availability}
+                onRetry={() => {
+                  void catalogue.refetch();
+                }}
+              />
+            ))}
+          </div>
         )}
       </QueryStatus>
       <QueryStatus query={switches} loading="Loading the switch requests" failure="The switch requests could not be loaded">
         {(list) => (
-          <>
-            {list
-              .filter((request) => request.state === 'requested')
-              .map((request) => (
-                <WaitingSwitch key={request.id} request={request} />
-              ))}
-            <Panel title="Switch requests" flush={list.length > 0}>
-              {list.length === 0 ? (
-                <EmptyState
-                  title="No switch has been requested"
-                  detail="Requests appear here with who made them and what the cluster administrator did."
-                />
-              ) : (
-                <SwitchHistory switches={list} />
-              )}
-            </Panel>
-          </>
+          <Panel title="Switch requests">
+            {list.length === 0 ? (
+              <p className="text-sm text-muted">No switch has been requested yet.</p>
+            ) : (
+              <SwitchHistory switches={list} />
+            )}
+          </Panel>
         )}
       </QueryStatus>
     </>

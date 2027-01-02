@@ -208,6 +208,19 @@ describe('approve GPU hours (admin)', () => {
     expect(sent).toEqual([{ note: 'Use the lab hours first' }]);
   });
 
+  it('opens_one_decision_at_a_time', async () => {
+    const other = { ...request, id: '0190d1a0-0000-7000-8000-0000000000c2', student_name: 'Arjun Gowda' };
+    server.use(serveApi('/api/people/grants/approvals', { requests: [request, other] }));
+    const { user } = renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
+
+    expect(await screen.findByRole('form', { name: "Decide on Diya Patel's request" })).toBeInTheDocument();
+    expect(screen.getByText('2 waiting')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: "Decide on Arjun Gowda's request" }));
+
+    expect(screen.getByRole('form', { name: "Decide on Arjun Gowda's request" })).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: "Decide on Diya Patel's request" })).not.toBeInTheDocument();
+  });
+
   it('lists_recent_decisions_and_says_when_nothing_is_waiting', async () => {
     server.use(
       serveApi('/api/people/grants/approvals', {
@@ -224,7 +237,7 @@ describe('approve GPU hours (admin)', () => {
     );
     renderStudio({ plugins, nav: adminNav, path: '/admin/requests' });
 
-    expect(await screen.findByText('No GPU hour requests are waiting.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Nothing is waiting for you' })).toBeInTheDocument();
     const table = screen.getByRole('table', { name: 'Recently decided requests for GPU hours' });
     expect(table).toHaveTextContent('Approved');
     expect(table).toHaveTextContent('4 hours granted');

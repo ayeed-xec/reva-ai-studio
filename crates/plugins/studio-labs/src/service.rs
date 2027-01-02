@@ -1,8 +1,12 @@
+use std::num::NonZeroU32;
+
 use sqlx::PgConnection;
-use studio_plugin::events::teaching::LabPublished;
+use studio_db::jobs::{JobId, NewJob};
+use studio_plugin::events::teaching::{LabPublished, SET_UP_GRADING_JOB, SetUpGrading};
 use studio_plugin::{Caller, PluginState, Reach};
 use studio_ports::blobs::BlobStore;
 use studio_ports::roster::{BatchId, PersonId, Roster};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::AUTHOR;
@@ -17,6 +21,7 @@ use crate::error::LabError;
 use crate::store::{self, AssignmentRow, LabListing, LibrarySourceRow, NewAssignment, OpenLabRow};
 use crate::team::{self, Acting, TeamRole};
 
+const GRADING_ATTEMPTS: NonZeroU32 = NonZeroU32::MIN.saturating_add(19);
 const SLUG_CONSTRAINT: &str = "labs_labs_slug_key";
 const ASSIGNMENT_CONSTRAINT: &str = "labs_assignments_lab_id_version_cohort_id_key";
 
@@ -364,8 +369,7 @@ pub async fn publish(
         })?;
     store::mark_published(&mut *tx, lab.id, number, state.clock.now()).await?;
     let checks_key = bundle::file_key(lab.id, number, &FileName::parse(CHECKS)?)?;
-    tx.commit().await?;
-    state.publish(&LabPublished {
+    let published = LabPublished {
         assignment: id.as_uuid(),
         lab: lab.id.as_uuid(),
         batch: publication.cohort.as_uuid(),
@@ -375,8 +379,40 @@ pub async fn publish(
         opens_at: publication.window.opens_at,
         due_at: publication.window.due_at,
         published_by: caller.user(),
-    });
+    };
+    queue_grading(
+        &mut tx,
+        &published.clone().into(),
+        &id.as_uuid().to_string(),
+        state.clock.now(),
+    )
+    .await?;
+    tx.commit().await?;
+    state.publish(&published);
     Ok((id, capacity))
+}
+
+pub(crate) async fn queue_grading(
+    connection: &mut PgConnection,
+    set_up: &SetUpGrading,
+    key: &str,
+    now: OffsetDateTime,
+) -> Result<(), LabError> {
+    let payload = serde_json::to_value(set_up).map_err(|_| LabError::StoredValue("job payload"))?;
+    studio_db::store::enqueue_job(
+        &mut *connection,
+        &NewJob {
+            id: JobId::generate(),
+            kind: SET_UP_GRADING_JOB,
+            idempotency_key: key,
+            payload: &payload,
+            max_attempts: GRADING_ATTEMPTS,
+            run_at: now,
+        },
+    )
+    .await
+    .map_err(|_| LabError::StoredValue("job"))?;
+    Ok(())
 }
 
 async fn batches_of(learner: &Learner<'_>) -> Result<Vec<Uuid>, LabError> {

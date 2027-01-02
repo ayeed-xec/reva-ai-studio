@@ -46,16 +46,16 @@ export function ReviewRequest({ installation, onApproved }: ReviewRequestProps) 
   }
 
   return (
-    <form aria-label={`Review ${installation.name}`} onSubmit={submit} className="flex flex-col gap-4">
+    <form aria-label={`Review ${installation.name}`} onSubmit={submit} className="flex flex-col gap-6">
       <p className="text-sm text-text">
-        {installation.name} {installation.version} runs at {installation.base_url}. Untick anything you do not want it to
-        do; the rest is allowed once you approve.
+        {installation.name} {installation.version} runs at {installation.base_url}. Untick anything it should not
+        do.
       </p>
       {installation.requested_permissions.length === 0 ? (
         <p className="text-sm text-muted">It asks for nothing beyond showing its own pages.</p>
       ) : (
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-xs font-semibold text-ink">What it asks to do</legend>
+          <legend className="mb-1 text-sm font-medium text-ink">What it asks to do</legend>
           {installation.requested_permissions.map((permission) => (
             <label key={permission.name} className="flex items-start gap-2 text-sm text-text">
               <input
@@ -71,15 +71,15 @@ export function ReviewRequest({ installation, onApproved }: ReviewRequestProps) 
           ))}
         </fieldset>
       )}
-      <dl className="grid gap-2 text-sm sm:grid-cols-2">
+      <dl className="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
         <div>
-          <dt className="text-xs font-semibold text-ink">Pages it adds</dt>
+          <dt className="font-medium text-ink">Pages it adds</dt>
           <dd className="text-muted">
             {installation.pages.length === 0 ? 'None' : installation.pages.map((page) => page.label).join(', ')}
           </dd>
         </div>
         <div>
-          <dt className="text-xs font-semibold text-ink">What it reacts to</dt>
+          <dt className="font-medium text-ink">What it reacts to</dt>
           <dd className="text-muted">
             {installation.events.length === 0 && installation.schedules.length === 0
               ? 'Nothing'

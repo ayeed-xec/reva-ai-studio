@@ -100,7 +100,6 @@ describe("gpu usage by person", () => {
     expect(within(ashaRow).getByText("0.5")).toBeInTheDocument();
     for (const heading of [
       "Whole GPU (GPU-h)",
-      "GPU share (48 GB) (GPU-h)",
       "GPU share (24 GB) (GPU-h)",
       "aiDAPTIV (GPU-h)",
     ]) {
@@ -109,11 +108,35 @@ describe("gpu usage by person", () => {
       ).toBeInTheDocument();
     }
     expect(
+      within(table).queryByRole("columnheader", { name: "GPU share (48 GB) (GPU-h)" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/^GPU use was highest on 30 Nov: 2\.5 GPU-hours by 1 person\.$/),
+    ).toBeInTheDocument();
+    expect(
       screen.getByText("People who used a GPU").nextSibling,
     ).toHaveTextContent("2");
     expect(
       screen.getByRole("img", { name: /GPU-hours and people by day/ }),
     ).toBeInTheDocument();
+  });
+
+  it("says_there_was_no_gpu_use_even_when_idle_days_arrive_with_hours", async () => {
+    server.use(
+      serveApi("/api/monitoring/usage", {
+        ...report,
+        people: 0,
+        gpu_hours: 0,
+        sessions: 0,
+        series: report.series.map((point) => ({ ...point, gpu_hours: 24, people: 0 })),
+        rows: [],
+      }),
+      serveApi("/api/monitoring/usage/unattributed", unattributed),
+    );
+    renderStudio({ plugins, nav: r0AdminNav, path });
+
+    expect(await screen.findByRole("heading", { name: "No GPU use in this period" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "GPU-hours by person" })).not.toBeInTheDocument();
   });
 
   it("asks_for_the_term_or_a_custom_range", async () => {

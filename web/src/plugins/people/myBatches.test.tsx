@@ -58,14 +58,16 @@ describe('my batches', () => {
   it('lists_the_batches_the_faculty_member_teaches', async () => {
     renderStudio({ plugins, nav: facultyNav, path: '/batches' });
 
-    const table = await screen.findByRole('table', { name: 'My batches' });
-    const rows = within(table).getAllByRole('row').slice(1);
+    const table = await screen.findByRole('list', { name: 'My batches' });
+    const rows = screen.getAllByRole('link', { name: 'Year 3 Batch 1' }).map((link) => link.closest('li') ?? table);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toHaveTextContent('Year 3 Batch 1');
     expect(rows[0]).toHaveTextContent('Priya Nair');
     expect(rows[0]).toHaveTextContent('Ravi Kumar');
     expect(await within(rows[0] ?? table).findByText('LoRA on regional text')).toBeInTheDocument();
-    expect(rows[0]).toHaveTextContent('Fri, 18 Jan');
+    expect(rows[0]).toHaveTextContent('Next dueFri, 18 Jan');
+    expect(rows[0]).toHaveTextContent('Students1');
+    expect(rows[0]).toHaveTextContent('Labs1');
   });
 
   it('opens_the_roster_of_a_batch', async () => {
@@ -74,12 +76,12 @@ describe('my batches', () => {
     await user.click(await screen.findByRole('link', { name: 'Year 3 Batch 1' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Year 3 Batch 1' })).toBeInTheDocument();
-    expect(screen.getByText('CSE AIML · Year 3 · 1 student · Taught by Priya Nair, Ravi Kumar')).toBeInTheDocument();
+    expect(screen.getByText('CSE AIML, year 3, 1 student. Taught by Priya Nair, Ravi Kumar.')).toBeInTheDocument();
     const students = screen.getByRole('table', { name: 'Students in Year 3 Batch 1' });
     expect(within(students).getAllByRole('cell').map((cell) => cell.textContent)).toEqual([
+      'Diya Pateldiya.patel@example.edu',
       'R23CS0101',
-      'Diya Patel',
-      'diya.patel@example.edu',
+      'Remove',
     ]);
   });
 
@@ -111,7 +113,7 @@ describe('my batches', () => {
     renderStudio({ plugins, nav: facultyNav, path: `/batches/${batch.id}` });
 
     const table = await screen.findByRole('table', { name: 'AI-written notebook cells in Year 3 Batch 1' });
-    expect(within(table).getByText('Diya Patel (R23CS0101)')).toBeInTheDocument();
+    expect(within(table).getByText('Diya Patel').closest('td')).toHaveTextContent('Diya PatelR23CS0101');
     expect(within(table).getByText('2 of 3 suggested')).toBeInTheDocument();
     expect(within(table).getByText('2 of 8 (25%)')).toBeInTheDocument();
     expect(screen.getByText(/advisory only/)).toBeInTheDocument();
@@ -241,8 +243,28 @@ describe('my batches', () => {
     renderStudio({ plugins, nav: facultyNav, path: `/batches/${batch.id}` });
 
     expect(await screen.findByRole('heading', { name: '1 student' })).toBeInTheDocument();
-    const labs = await screen.findByRole('table', { name: 'Labs published to Year 3 Batch 1' });
+    const labs = await screen.findByRole('list', { name: 'Labs published to Year 3 Batch 1' });
     expect(within(labs).getByText('LoRA on regional text')).toBeInTheDocument();
+  });
+
+  it('shows_the_first_labs_of_a_long_list_and_the_rest_on_request', async () => {
+    const assignment = labDetail.assignments[0];
+    server.use(
+      serveApi(`/api/labs/labs/${lab.id}`, {
+        ...labDetail,
+        assignments: Array.from({ length: 8 }, (_, place) => ({
+          ...assignment,
+          id: `a${String(place)}`,
+          due_at: `2999-01-${String(18 + place)}T12:30:00Z`,
+        })),
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: facultyNav, path: `/batches/${batch.id}` });
+
+    const labs = await screen.findByRole('list', { name: 'Labs published to Year 3 Batch 1' });
+    expect(within(labs).getAllByRole('listitem')).toHaveLength(6);
+    await user.click(screen.getByRole('button', { name: 'Show all 8 labs' }));
+    expect(within(labs).getAllByRole('listitem')).toHaveLength(8);
   });
 
   it('offers_to_publish_a_lab_when_none_is_published_to_the_batch', async () => {
@@ -258,7 +280,8 @@ describe('my batches', () => {
     renderStudio({ plugins, nav: assistantNav, path: `/batches/${batch.id}` });
 
     expect(await screen.findByRole('table', { name: 'Students in Year 3 Batch 1' })).toBeInTheDocument();
-    expect(screen.queryByText('Labs published to this batch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Labs' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Labs published to Year 3 Batch 1' })).not.toBeInTheDocument();
   });
 
   it('offers_retry_when_the_batches_cannot_be_loaded', async () => {
@@ -286,6 +309,6 @@ describe('my batches', () => {
     renderStudio({ plugins, nav: r0StudentNav, path: '/batches' });
 
     expect(await screen.findByRole('heading', { name: 'You do not have access to this page' })).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'My batches' })).not.toBeInTheDocument();
   });
 });

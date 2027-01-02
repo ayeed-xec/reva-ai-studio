@@ -77,7 +77,7 @@ async fn a_student_sees_the_batch_name_and_how_far_they_have_got() -> TestResult
         assignment: assignments[1],
         person: PersonId::from_uuid(learner.user().as_uuid()),
         stage: Stage::Graded,
-        extended_to: None,
+        extended_to: Some(time::OffsetDateTime::from_unix_timestamp(1_893_844_800)?),
     });
 
     let listed = studio
@@ -85,6 +85,8 @@ async fn a_student_sees_the_batch_name_and_how_far_they_have_got() -> TestResult
         .await?;
     let labs = studio.send(&author, Method::GET, "/labs", None).await?;
 
+    assert_ne!(listed.body["labs"][0]["due_at"], "2030-01-05T12:00:00Z");
+    assert_eq!(listed.body["labs"][1]["due_at"], "2030-01-05T12:00:00Z");
     let statuses: Vec<(&str, &str, &str)> = listed.body["labs"]
         .as_array()
         .into_iter()

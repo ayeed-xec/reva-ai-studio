@@ -142,7 +142,12 @@ impl Plugin for Grading {
             .route(
                 "/assignments/{assignment}/grades.csv",
                 REVIEW,
-                get(review::grades),
+                get(review::grades).layer(ports.clone()),
+            )
+            .route(
+                "/batches/{batch}/grades.csv",
+                REVIEW,
+                get(review::batch_grades).layer(ports.clone()),
             )
             .route(
                 "/submissions/{submission}",
@@ -188,7 +193,7 @@ impl Plugin for Grading {
             "grading.set_up_published_lab",
             move |published: LabPublished, state: PluginState| {
                 let ports = Arc::clone(&ports);
-                async move { service::set_up_published(&state, &ports, published).await }
+                async move { service::set_up(&state, &ports, published.into()).await }
             },
         )]
     }

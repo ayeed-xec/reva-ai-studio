@@ -182,6 +182,87 @@ describe('queue a training job', () => {
     expect(sent?.datasets).toEqual(['kannada-reviews', 'quiz-answers']);
   });
 
+  it('keeps_quoted_words_together_and_stops_at_an_open_quote', async () => {
+    let sent: NewJob | undefined;
+    server.use(
+      serveApi('/api/queue/board', board),
+      http.post('*/api/queue/jobs', async ({ request }) => {
+        sent = (await request.json()) as NewJob;
+        return HttpResponse.json({ id: jobId }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/experiments/new' });
+
+    const form = await screen.findByRole('form', { name: 'Queue a training job' });
+    await user.type(within(form).getByRole('textbox', { name: 'Job name' }), 'quoted');
+    const command = within(form).getByRole('textbox', { name: 'Command' });
+    await user.type(command, 'bash -c "python train.py');
+    await user.click(within(form).getByRole('button', { name: 'Queue the job' }));
+    expect(screen.getByText('A quote is not closed. Add the missing ".')).toBeInTheDocument();
+    expect(sent).toBeUndefined();
+
+    await user.type(command, '"');
+    await user.click(within(form).getByRole('button', { name: 'Queue the job' }));
+    await screen.findByRole('heading', { name: 'Training jobs' });
+    expect(sent?.command).toEqual(['bash', '-c', 'python train.py']);
+  });
+
+  it('picks_datasets_from_a_list_and_warns_when_gpu_time_is_short', async () => {
+    let sent: NewJob | undefined;
+    server.use(
+      serveApi('/api/queue/board', board),
+      serveApi('/api/datasets/datasets', {
+        datasets: [{ slug: 'kannada-reviews', name: 'Kannada reviews', hidden: false, version: 1 }],
+      }),
+      serveApi('/api/booking/researcher/board', { available_minutes: 120 }),
+      http.post('*/api/queue/jobs', async ({ request }) => {
+        sent = (await request.json()) as NewJob;
+        return HttpResponse.json({ id: jobId }, { status: 201 });
+      }),
+    );
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/experiments/new' });
+
+    const form = await screen.findByRole('form', { name: 'Queue a training job' });
+    await user.selectOptions(await within(form).findByRole('combobox', { name: 'Datasets (optional)' }), 'kannada-reviews');
+    expect(within(form).getByRole('button', { name: 'Remove kannada-reviews' })).toBeInTheDocument();
+    expect(await within(form).findByText(/You do not have enough GPU time for this/)).toBeInTheDocument();
+    await user.clear(within(form).getByRole('spinbutton', { name: 'Time limit in hours' }));
+    await user.type(within(form).getByRole('spinbutton', { name: 'Time limit in hours' }), '2');
+    expect(within(form).queryByText(/You do not have enough GPU time/)).toBeNull();
+
+    await user.type(within(form).getByRole('textbox', { name: 'Job name' }), 'reviews');
+    await user.type(within(form).getByRole('textbox', { name: 'Command' }), 'python train.py');
+    await user.click(within(form).getByRole('button', { name: 'Queue the job' }));
+    await screen.findByRole('heading', { name: 'Training jobs' });
+    expect(sent?.datasets).toEqual(['kannada-reviews']);
+  });
+
+  it('opens_a_failed_job_and_queues_it_again_with_a_change', async () => {
+    const failed: Job = {
+      ...waiting,
+      state: 'failed',
+      position: null,
+      waiting_reason: null,
+      outcome: 'The program ended with exit code 1.',
+      command: ['bash', '-c', 'python train.py --lr 1'],
+      max_run_hours: 4,
+    };
+    server.use(serveApi('/api/queue/board', { ...board, jobs: [failed] }));
+    const { user } = renderStudio({ plugins, nav: researcherNav, path: '/experiments' });
+
+    await user.click(await screen.findByRole('button', { name: 'Details of resnet-baseline' }));
+    const dialog = await screen.findByRole('dialog', { name: 'resnet-baseline' });
+    expect(dialog).toHaveTextContent("bash -c 'python train.py --lr 1'");
+    expect(dialog).toHaveTextContent('The program ended with exit code 1.');
+    await user.click(within(dialog).getByRole('link', { name: 'Change and queue again' }));
+
+    const form = await screen.findByRole('form', { name: 'Queue a training job' });
+    expect(within(form).getByRole('textbox', { name: 'Command' })).toHaveValue("bash -c 'python train.py --lr 1'");
+    expect(within(form).getByRole('spinbutton', { name: 'Time limit in hours' })).toHaveValue(4);
+    await user.click(within(form).getByText('More options'));
+    expect(within(form).getByRole('textbox', { name: 'Checkpoint folder' })).toHaveValue('resnet-baseline');
+  });
+
   it('names_the_alternatives_when_a_larger_job_is_refused', async () => {
     const openWindow = {
       id: 'w1',
@@ -233,6 +314,12 @@ describe('queue a training job', () => {
     const { user } = renderStudio({ plugins, nav: researcherNav, path: '/experiments' });
 
     await user.click(await screen.findByRole('button', { name: 'Delete resnet-baseline from the list' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(deleted).toBe(false);
+
+    await user.click(await screen.findByRole('button', { name: 'Delete resnet-baseline from the list' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Delete resnet-baseline from the list?' })).getByRole('button', { name: 'Delete the job' }));
 
     expect(await screen.findByText(/was removed from your list/)).toBeInTheDocument();
     expect(deleted).toBe(true);
@@ -246,14 +333,14 @@ describe('queue a training job', () => {
 
 describe('whole-GPU windows', () => {
   it('suggests_tonight_from_eight_pm_to_eight_am', () => {
-    const { start, end } = tonight(new Date(2026, 11, 1, 10, 15));
+    const { start, end } = tonight(new Date('2026-12-01T10:15:00+05:30'));
 
     expect(start).toBe('2026-12-01T20:00');
     expect(end).toBe('2026-12-02T08:00');
   });
 
   it('tells_the_administrator_why_each_job_waits', async () => {
-    const list: WaitingList = {
+    const waitingList: WaitingList = {
       free_shares: 0,
       booked_shares: 1,
       jobs: [
@@ -269,12 +356,14 @@ describe('whole-GPU windows', () => {
         },
       ],
     };
-    server.use(serveApi('/api/queue/waiting', list));
+    server.use(serveApi('/api/queue/waiting', waitingList));
     renderStudio({ plugins, nav: adminNav, path: '/admin/training-queue' });
 
-    const table = await screen.findByRole('table', { name: 'Training jobs waiting for GPU shares' });
-    const row = within(table).getAllByRole('row')[1];
+    const list = await screen.findByRole('list', { name: 'Training jobs waiting for GPU shares' });
+    const row = within(list).getAllByRole('listitem')[0];
+    expect(row).toHaveTextContent('1. resnet-baseline');
     expect(row).toHaveTextContent('Dr Meera Rao');
+    expect(row).toHaveTextContent('waiting since 1 Dec 2026, 21:00');
     expect(row).toHaveTextContent('1 GPU share is held for a booked GPU session that is due now.');
     expect(screen.getByText(/0 GPU shares free for training jobs. 1 GPU share is held/)).toBeInTheDocument();
   });

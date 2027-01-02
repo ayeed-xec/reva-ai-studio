@@ -148,7 +148,7 @@ describe('kaggle on the datasets page', () => {
     const { user } = renderStudio({ plugins, nav, path: '/datasets' });
 
     await user.type(await screen.findByLabelText('Search Kaggle datasets'), 'iris');
-    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Search' }));
     const found = await screen.findByRole('table', { name: /Kaggle datasets for iris/ });
     expect(found).toHaveTextContent('CC0: Public Domain');
     expect(found).toHaveTextContent('Too large for your storage');

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Button } from "../../ui/Button";
-import { ConfirmButton } from "../../ui/Dialog";
+import { ConfirmButton, ConfirmDialog } from "../../ui/Dialog";
 import { Field, Select, TextArea, TextInput } from "../../ui/Field";
 import { Panel } from "../../ui/Panel";
 import { Table, type Column } from "../../ui/Table";
@@ -54,6 +54,8 @@ export function AcceptedPeople({ rules }: { rules: SignInRules }) {
   const [domains, setDomains] = useState(rules.accepted_domains.join("\n"));
   const [defaultRole, setDefaultRole] = useState(rules.default_role);
   const entered = domains.split(/[\s,]+/).filter((domain) => domain !== "");
+  const [asking, setAsking] = useState(false);
+  const opening = entered.length === 0 && rules.accepted_domains.length > 0;
   const save = useMutation({
     mutationFn: () =>
       saveSignInRules({ accepted_domains: entered, default_role: defaultRole }),
@@ -62,20 +64,24 @@ export function AcceptedPeople({ rules }: { rules: SignInRules }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save.mutate();
+    if (opening) {
+      setAsking(true);
+    } else {
+      save.mutate();
+    }
   }
 
   return (
     <Panel
       title="Who may sign in with single sign-on"
-      description="These rules apply as soon as you save them. People who sign in with a studio password are not affected."
+      description="Applies as soon as you save. People who use a studio password are not affected."
     >
       <form
         aria-label="Who may sign in"
         onSubmit={submit}
         className="flex flex-col gap-4"
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
           <Field
             label="Accepted email domains"
             hint="One per line: the part after the @ sign, such as reva.edu.in. Only an email address that Microsoft confirms and that ends in exactly one of these can sign in."
@@ -115,12 +121,27 @@ export function AcceptedPeople({ rules }: { rules: SignInRules }) {
           </p>
         ) : null}
         <div className="flex justify-end">
-          <Button type="submit" variant="primary" busy={save.isPending}>
+          <Button type="submit" busy={save.isPending}>
             Save rules
           </Button>
         </div>
         <Failure error={save.error} />
       </form>
+      {asking ? (
+        <ConfirmDialog
+          title="Let anyone in the directory sign in?"
+          detail="With no accepted domain, anyone in the Microsoft directory can sign in through single sign-on, whatever their email address."
+          confirm="Remove the restriction"
+          danger
+          onConfirm={() => {
+            setAsking(false);
+            save.mutate();
+          }}
+          onClose={() => {
+            setAsking(false);
+          }}
+        />
+      ) : null}
     </Panel>
   );
 }
@@ -275,7 +296,7 @@ export function GroupRoles({ rules }: { rules: SignInRules }) {
         <form
           aria-label="Add a Microsoft group"
           onSubmit={submit}
-          className="grid items-end gap-4 sm:grid-cols-[2fr_1fr_auto]"
+          className="grid items-end gap-4 md:grid-cols-[2fr_1fr_auto]"
         >
           <Field label="Group Object ID">
             {(control) => (
@@ -305,7 +326,7 @@ export function GroupRoles({ rules }: { rules: SignInRules }) {
               />
             )}
           </Field>
-          <Button type="submit" variant="primary" busy={add.isPending}>
+          <Button type="submit" busy={add.isPending}>
             Add group
           </Button>
         </form>

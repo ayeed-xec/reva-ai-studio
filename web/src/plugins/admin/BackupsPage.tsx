@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import { PageHead } from '../../ui/PageHead';
+import { Panel } from '../../ui/Panel';
 import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
+import { EmptyState } from '../../ui/states';
 import { backupsQuery, type BackupRun, type Backups } from './api';
 import { formatMoment } from './people';
 
@@ -56,71 +58,92 @@ function problems(run: BackupRun) {
   return lines.length === 0 ? null : lines.map((line) => <p key={line}>{line}</p>);
 }
 
-const headingClass = 'mt-6 mb-2 text-base font-semibold text-ink';
+function Warning({ text }: { text: string }) {
+  return (
+    <p role="alert" className="rounded-box bg-err-bg px-4 py-3 text-sm font-medium text-err">
+      {text}. Ask IT to check the studio-backup job on the cluster.
+    </p>
+  );
+}
+
+function LastBackup({ last }: { last: BackupRun | null }) {
+  return (
+    <section aria-labelledby="last-backup" className="flex flex-col gap-3">
+      <h2 id="last-backup" className="text-md font-medium tracking-tight text-ink">
+        Last successful backup
+      </h2>
+      {last === null ? (
+        <p className="text-sm text-muted">No backup has succeeded yet.</p>
+      ) : (
+        <KpiRow>
+          <Kpi label="Finished" value={formatMoment(last.finished_at)} />
+          <Kpi label="Size" value={size(last.size_bytes)} />
+          <Kpi label="Database tables" value={count(last.table_count)} />
+          <Kpi label="Files" value={count(last.file_count)} />
+          <Kpi label="Second copy off the cluster" value={copyLabel(last)} />
+        </KpiRow>
+      )}
+    </section>
+  );
+}
+
+function RecentRuns({ runs }: { runs: readonly BackupRun[] }) {
+  return (
+    <Panel title="Recent runs" flush>
+      <Table
+        caption="Recent backup runs"
+        rows={runs}
+        rowKey={(run) => run.id}
+        detail={problems}
+        columns={[
+          {
+            header: 'Started',
+            cell: (run) => (
+              <span className="flex flex-col gap-0.5">
+                <span className="text-ink">{formatMoment(run.started_at)}</span>
+                <span className="text-xs text-muted">{took(run)}</span>
+              </span>
+            ),
+          },
+          {
+            header: 'Outcome',
+            cell: (run) => <Pill tone={outcomes[run.outcome].tone}>{outcomes[run.outcome].label}</Pill>,
+          },
+          {
+            header: 'Archive',
+            cell: (run) =>
+              run.archive_name === null ? (
+                'None'
+              ) : (
+                <span className="flex flex-col gap-0.5">
+                  <span>{size(run.size_bytes)}</span>
+                  <span className="font-mono text-xs break-all text-muted">{run.archive_name}</span>
+                </span>
+              ),
+          },
+          {
+            header: 'Second copy',
+            cell: (run) =>
+              run.copy === null ? 'Not set up' : <Pill tone={copies[run.copy].tone}>{copies[run.copy].label}</Pill>,
+          },
+        ]}
+      />
+    </Panel>
+  );
+}
 
 function BackupsView({ view }: { view: Backups }) {
-  const last = view.last_success;
+  const never = view.last_success === null && view.runs.length === 0;
   return (
-    <>
-      {view.warning === null ? null : (
-        <p role="alert" className="mt-4 rounded-box bg-err-bg px-3 py-2 text-sm font-semibold text-err">
-          {view.warning}. Ask IT to check the studio-backup job on the cluster.
-        </p>
+    <div className="flex flex-col gap-8">
+      {view.warning === null ? null : <Warning text={view.warning} />}
+      {never ? (
+        <EmptyState title="No backup has run yet" detail="The first nightly backup appears here when it finishes." />
+      ) : (
+        <LastBackup last={view.last_success} />
       )}
-      <section aria-labelledby="last-backup">
-        <h2 id="last-backup" className={headingClass}>
-          Last successful backup
-        </h2>
-        {last === null ? (
-          <p className="text-sm text-muted">No backup has succeeded yet.</p>
-        ) : (
-          <KpiRow>
-            <Kpi label="Finished" value={formatMoment(last.finished_at)} />
-            <Kpi label="Size" value={size(last.size_bytes)} />
-            <Kpi label="Database tables" value={count(last.table_count)} />
-            <Kpi label="Files" value={count(last.file_count)} />
-            <Kpi label="Second copy off the cluster" value={copyLabel(last)} />
-          </KpiRow>
-        )}
-      </section>
-      <section aria-labelledby="recent-backups">
-        <h2 id="recent-backups" className={headingClass}>
-          Recent runs
-        </h2>
-        {view.runs.length === 0 ? (
-          <p className="text-sm text-muted">No backup has run yet.</p>
-        ) : (
-          <Table
-            caption="Recent backup runs"
-            rows={view.runs}
-            rowKey={(run) => run.id}
-            detail={problems}
-            columns={[
-              { header: 'Started', cell: (run) => formatMoment(run.started_at) },
-              { header: 'Took', cell: took },
-              {
-                header: 'Outcome',
-                cell: (run) => <Pill tone={outcomes[run.outcome].tone}>{outcomes[run.outcome].label}</Pill>,
-              },
-              { header: 'Size', cell: (run) => size(run.size_bytes), numeric: true },
-              {
-                header: 'Archive',
-                cell: (run) => <span className="font-mono text-xs">{run.archive_name ?? 'None'}</span>,
-              },
-              {
-                header: 'Second copy',
-                cell: (run) =>
-                  run.copy === null ? (
-                    'Not set up'
-                  ) : (
-                    <Pill tone={copies[run.copy].tone}>{copies[run.copy].label}</Pill>
-                  ),
-              },
-            ]}
-          />
-        )}
-      </section>
-    </>
+      {view.runs.length === 0 ? null : <RecentRuns runs={view.runs} />}
+    </div>
   );
 }
 
@@ -130,7 +153,7 @@ export default function BackupsPage() {
     <>
       <PageHead
         title="Backups"
-        subtitle="The nightly backup of the database, the files and the settings. Backups hold secrets, so they stay on the server: IT restores one from there, not from this page."
+        subtitle="The database, files and settings are saved every night. Backups hold secrets, so only IT can restore one, on the server."
       />
       <QueryStatus query={backups} loading="Loading the backups" failure="The backups could not be loaded">
         {(view) => <BackupsView view={view} />}

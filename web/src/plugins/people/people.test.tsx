@@ -81,9 +81,15 @@ function asAdmin() {
   ];
 }
 
-function row(name: string) {
-  const table = screen.getByRole('table', { name: 'People' });
-  return within(table).getByRole('row', { name: new RegExp(name) });
+const aaravPath = `${path}?person=${aarav}`;
+const lakshmiPath = `${path}?person=${lakshmi}`;
+
+function setting(name: string) {
+  const row = screen.getByRole('heading', { name, level: 3 }).parentElement?.parentElement;
+  if (row === null || row === undefined) {
+    throw new Error(`No setting named ${name}`);
+  }
+  return row;
 }
 
 describe('people', () => {
@@ -91,8 +97,8 @@ describe('people', () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
     expect(await screen.findByRole('heading', { name: 'People', level: 1 })).toBeInTheDocument();
-    const table = await screen.findByRole('table', { name: 'People' });
-    const rows = within(table).getAllByRole('row').slice(1);
+    const table = await screen.findByRole('list', { name: 'People' });
+    const rows = within(table).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('Aarav Sharma');
     expect(rows[0]).toHaveTextContent('Student');
@@ -104,51 +110,81 @@ describe('people', () => {
   it('opens_one_person_from_a_link_with_their_id', async () => {
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path: `${path}?person=${aarav}` });
 
-    const table = await screen.findByRole('table', { name: 'The chosen person' });
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toHaveTextContent('Aarav Sharma');
-    await user.click(screen.getByRole('link', { name: 'Show everyone' }));
-    expect(await screen.findByRole('tablist', { name: 'People by role' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Aarav Sharma', level: 1 })).toBeInTheDocument();
+    expect(setting('Role')).toHaveTextContent('Student');
+    expect(setting('Batches')).toHaveTextContent('Year 3 Batch 1');
+    await user.click(screen.getByRole('link', { name: 'All people' }));
+    expect(await screen.findByRole('list', { name: 'People' })).toBeInTheDocument();
   });
 
-  it('shows_each_held_role_on_its_own_tab_with_a_count', async () => {
+  it('opens_a_person_from_the_list', async () => {
     const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const tabs = await screen.findByRole('tablist', { name: 'People by role' });
-    expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+    await user.click(await screen.findByRole('link', { name: 'Aarav Sharma' }));
+    expect(await screen.findByRole('heading', { name: 'Aarav Sharma', level: 1 })).toBeInTheDocument();
+  });
+
+  it('says_when_the_linked_person_is_not_on_the_list', async () => {
+    renderStudio({ plugins, nav: r0AdminNav, path: `${path}?person=nobody` });
+
+    expect(await screen.findByRole('heading', { name: 'This person is not on the list' })).toBeInTheDocument();
+  });
+
+  it('finds_people_by_name_email_or_batch', async () => {
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const search = await screen.findByRole('searchbox', { name: 'Search people' });
+    await user.type(search, 'year 3 batch');
+    expect(screen.getAllByRole('listitem').filter((item) => item.textContent.includes('Aarav Sharma'))).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'Lakshmi Anand' })).not.toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, 'zzz');
+    expect(screen.getByRole('heading', { name: 'Nobody matches' })).toBeInTheDocument();
+  });
+
+  it('filters_by_each_held_role_with_a_count', async () => {
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+
+    const filter = await screen.findByRole('group', { name: 'People by role' });
+    expect(within(filter).getAllByRole('radio').map((choice) => choice.parentElement?.textContent)).toEqual([
       'All (2)',
       'Admin (1)',
       'Student (1)',
     ]);
 
-    await user.click(within(tabs).getByRole('tab', { name: 'Admin (1)' }));
-    const admins = screen.getByRole('table', { name: 'People: Admin' });
-    expect(within(admins).getAllByRole('row').slice(1)).toHaveLength(1);
+    await user.click(within(filter).getByRole('radio', { name: 'Admin (1)' }));
+    expect(within(screen.getByRole('list', { name: 'People' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Lakshmi Anand' })).toBeInTheDocument();
   });
 
   it('shows_role_names_and_never_a_permission_key', async () => {
     server.use(...asAdmin());
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    await screen.findByRole('table', { name: 'People' });
+    await screen.findByRole('list', { name: 'People' });
     expect(screen.queryByText(/\b(chat|people|labs|grading|roles)\.[a-z_]+\b/)).not.toBeInTheDocument();
   });
 
-  it('shows_access_keys_cluster_access_and_what_each_role_means_to_an_admin', async () => {
+  it('shows_who_has_a_key_or_cluster_access_and_what_each_role_means_to_an_admin', async () => {
     server.use(...asAdmin());
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    await screen.findByRole('table', { name: 'People' });
-    expect(await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' })).toHaveDisplayValue('Student');
-    expect(row('Aarav Sharma')).toHaveTextContent('Has a key');
-    expect(row('Lakshmi Anand')).toHaveTextContent('No key');
-    expect(await screen.findByRole('button', { name: 'Cluster access for Aarav Sharma' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    const help = screen.getByRole('heading', { name: 'What each role means' }).closest('section') ?? document.body;
+    const list = await screen.findByRole('list', { name: 'People' });
+    expect(await within(list).findByText('Has access key, cluster access')).toBeInTheDocument();
+    expect(within(list).getAllByText(/^Has /)).toHaveLength(1);
+    const help = (await screen.findByText('What each role means')).closest('details') ?? document.body;
     expect(help).toHaveTextContent('Books GPUs and fine-tunes models.');
+    expect(help).toHaveTextContent('Reads platform insights.');
+  });
+
+  it('shows_the_role_key_and_cluster_access_of_one_person', async () => {
+    server.use(...asAdmin());
+    renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
+
+    expect(await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' })).toHaveDisplayValue('Student');
+    expect(await screen.findByText('On. Their Rancher username is aarav.sharma.')).toBeInTheDocument();
+    expect(await screen.findByText('Has a key')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Turn cluster access off for Aarav Sharma' })).toBeInTheDocument();
   });
 
   it('changes_a_role_with_one_call', async () => {
@@ -160,7 +196,7 @@ describe('people', () => {
         return HttpResponse.json({ cluster: 'updated', detail: null });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
 
     const choice = await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' });
     await user.selectOptions(choice, 'Researcher');
@@ -183,7 +219,7 @@ describe('people', () => {
         return HttpResponse.json({ cluster: 'updated', detail: null });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
 
     const choice = await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' });
     await user.selectOptions(choice, 'Management');
@@ -196,23 +232,28 @@ describe('people', () => {
 
   it('locks_your_own_role_and_never_offers_to_disable_you', async () => {
     server.use(...asAdmin());
-    renderStudio({ plugins, nav: r0AdminNav, path });
+    renderStudio({ plugins, nav: r0AdminNav, path: lakshmiPath });
 
     const mine = await screen.findByRole('combobox', { name: 'Role of Lakshmi Anand' });
     expect(mine).toBeDisabled();
     expect(mine).toHaveAttribute('title', 'You cannot change your own role. Ask another administrator.');
+    expect(screen.getByText('You cannot change your own role. Ask another administrator.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Disable Lakshmi Anand' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Disable Aarav Sharma' })).toBeInTheDocument();
   });
 
-  it('offers_management_as_a_role_and_explains_it', async () => {
+  it('offers_to_disable_someone_else', async () => {
     server.use(...asAdmin());
-    renderStudio({ plugins, nav: r0AdminNav, path });
+    renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
+
+    expect(await screen.findByRole('button', { name: 'Disable Aarav Sharma' })).toBeInTheDocument();
+  });
+
+  it('offers_management_as_a_role', async () => {
+    server.use(...asAdmin());
+    renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
 
     const choice = await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' });
     expect(within(choice).getByRole('option', { name: 'Management' })).toBeInTheDocument();
-    const help = screen.getByRole('heading', { name: 'What each role means' }).closest('section') ?? document.body;
-    expect(help).toHaveTextContent('Reads platform insights.');
   });
 
   it('says_when_the_role_changed_but_the_cluster_roles_did_not', async () => {
@@ -222,7 +263,7 @@ describe('people', () => {
         HttpResponse.json({ cluster: 'failed', detail: 'The cluster did not answer.' }),
       ),
     );
-    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
 
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Role of Aarav Sharma' }), 'Researcher');
     await user.click(await screen.findByRole('button', { name: 'Make them Researcher' }));
@@ -239,9 +280,9 @@ describe('people', () => {
         return HttpResponse.json({ outcome: 'done', detail: 'Added lab.admin.' });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: lakshmiPath });
 
-    await user.click(await screen.findByRole('button', { name: 'Cluster access for Lakshmi Anand' }));
+    await user.click(await screen.findByRole('button', { name: 'Turn cluster access on for Lakshmi Anand' }));
 
     expect(await screen.findByText(/Cluster access is on for Lakshmi Anand/)).toBeInTheDocument();
     expect(sent).toEqual([{ on: true }]);
@@ -257,9 +298,9 @@ describe('people', () => {
         ),
       ),
     );
-    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
 
-    await user.click(await screen.findByRole('button', { name: 'Cluster access for Aarav Sharma' }));
+    await user.click(await screen.findByRole('button', { name: 'Turn cluster access off for Aarav Sharma' }));
 
     expect(await screen.findByText('Turning off cluster access needs the high-risk right.')).toBeInTheDocument();
   });
@@ -273,7 +314,7 @@ describe('people', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
 
     await user.click(await screen.findByRole('button', { name: 'Disable Aarav Sharma' }));
     const dialog = await screen.findByRole('dialog', { name: 'Disable Aarav Sharma?' });
@@ -297,7 +338,7 @@ describe('people', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
 
     await user.click(await screen.findByRole('button', { name: 'Disable Aarav Sharma' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disable' }));
@@ -319,7 +360,7 @@ describe('people', () => {
         ),
       ),
     );
-    const { user } = renderStudio({ plugins, nav: r0AdminNav, path });
+    const { user } = renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
 
     await user.click(await screen.findByRole('button', { name: 'Disable Aarav Sharma' }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disable' }));
@@ -334,10 +375,10 @@ describe('people', () => {
         users: [{ ...users[0], disabled_at: '2026-12-02T10:00:00Z' }, users[1]],
       }),
     );
-    renderStudio({ plugins, nav: r0AdminNav, path });
+    renderStudio({ plugins, nav: r0AdminNav, path: aaravPath });
 
     expect(await screen.findByRole('button', { name: 'Enable Aarav Sharma' })).toBeInTheDocument();
-    expect(row('Aarav Sharma')).toHaveTextContent('Disabled');
+    expect(screen.getByText('Disabled')).toBeInTheDocument();
   });
 
   it('adds_a_faculty_member_before_their_first_sign_in_with_their_classes', async () => {
@@ -423,7 +464,7 @@ describe('people', () => {
     renderStudio({ plugins, nav, path });
 
     expect(await screen.findByRole('heading', { name: 'You do not have access to this page' })).toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'People' })).not.toBeInTheDocument();
   });
 
   it('shows_denied_when_the_server_refuses', async () => {

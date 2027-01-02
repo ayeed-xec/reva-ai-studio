@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
-import { Button, ButtonLink } from '../../ui/Button';
+import { ButtonLink } from '../../ui/Button';
+import { ConfirmButton } from '../../ui/Dialog';
 import { PageHead } from '../../ui/PageHead';
+import { SplitLayout } from '../../ui/SplitLayout';
 import { useToasts } from '../../ui/toasts';
 import { isLive, optionsKey, runQuery, runsKey, stopRun, type RunDetail } from './api';
 import { ClassLimits, QueueNotice, RunResults } from './ClassResults';
 import { Artefacts, GpuReadings, JobSpecification, RunFacts, TrainingProgress } from './RunDetails';
-import { ClusterNotice, templateLabels } from './RunState';
+import { ClusterNotice, RunStatePill, templateLabels } from './RunState';
 
 function StopButton({ run }: { run: RunDetail }) {
   const queryClient = useQueryClient();
@@ -28,14 +30,22 @@ function StopButton({ run }: { run: RunDetail }) {
     },
   });
   return (
-    <Button
+    <ConfirmButton
       disabled={stop.isPending}
-      onClick={() => {
+      title={waiting ? `Leave the queue with ${run.name}?` : `Stop ${run.name}?`}
+      detail={
+        waiting
+          ? 'The run loses its place. To train it later, start a new run.'
+          : 'Training ends now. Checkpoints written so far are kept.'
+      }
+      confirm={waiting ? 'Leave now' : 'Stop the run'}
+      danger
+      onConfirm={() => {
         stop.mutate();
       }}
     >
       {stop.isPending ? 'Stopping' : waiting ? 'Leave the queue' : 'Stop and keep checkpoints'}
-    </Button>
+    </ConfirmButton>
   );
 }
 
@@ -47,40 +57,38 @@ export default function RunPage() {
       {(detail) => {
         const classRun = detail.booking_id === null && detail.engine === 'standard';
         return (
-          <div className="flex flex-col gap-4">
+          <>
             <PageHead
               title={detail.name}
-              subtitle={`${templateLabels[detail.template]} on ${detail.base_model} · dataset ${detail.dataset}`}
+              subtitle={`${templateLabels[detail.template]} on ${detail.base_model}`}
               actions={
                 <>
                   {isLive(detail.state) ? <StopButton run={detail} /> : null}
+                  {detail.state === 'succeeded' && detail.booking_id !== null && detail.template !== 'full' ? (
+                    <ButtonLink to={`/finetune/new?continue=${detail.id}`}>Train it further</ButtonLink>
+                  ) : null}
                   <ButtonLink to="/finetune">All runs</ButtonLink>
                 </>
               }
             />
             {detail.cluster_reachable ? null : <ClusterNotice />}
             {detail.state === 'waiting' ? <QueueNotice place={detail.queue} /> : null}
-            <RunFacts run={detail} />
-            {classRun ? (
-              <>
-                <ClassLimits run={detail} />
+            <SplitLayout aside={<RunFacts run={detail}>{classRun ? <ClassLimits run={detail} /> : null}</RunFacts>}>
+              <div className="flex flex-wrap items-center gap-3">
+                <RunStatePill state={detail.state} />
+                {detail.outcome === null ? null : <p className="text-sm text-text">{detail.outcome}</p>}
+              </div>
+              {classRun ? (
                 <RunResults report={detail.report} />
-                <Artefacts artefacts={detail.artefacts} />
-              </>
-            ) : (
-              <>
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(380px,1fr))] gap-4">
-                  {detail.engine === 'aidaptiv' ? (
-                    <TrainingProgress samples={detail.metrics} />
-                  ) : (
-                    <GpuReadings samples={detail.metrics} />
-                  )}
-                  <Artefacts artefacts={detail.artefacts} />
-                </div>
-                <JobSpecification run={detail} />
-              </>
-            )}
-          </div>
+              ) : detail.engine === 'aidaptiv' ? (
+                <TrainingProgress samples={detail.metrics} live={isLive(detail.state)} />
+              ) : (
+                <GpuReadings samples={detail.metrics} live={isLive(detail.state)} />
+              )}
+              <Artefacts artefacts={detail.artefacts} live={isLive(detail.state)} />
+              {classRun ? null : <JobSpecification run={detail} />}
+            </SplitLayout>
+          </>
         );
       }}
     </QueryStatus>

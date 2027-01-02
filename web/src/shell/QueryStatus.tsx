@@ -1,6 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useContext, type ReactNode } from 'react';
 import { StudioApiError } from '../api/client';
+import { Button } from '../ui/Button';
 import { DeniedState, ErrorState, LoadingState } from '../ui/states';
 import { audienceOf, deniedDetail, featureOffDetail } from './audience';
 import { WorkspaceContext } from './workspace';
@@ -20,9 +21,31 @@ export function Refused({ error }: { error: StudioApiError }) {
   return <DeniedState detail={deniedDetail(audienceOf(roles))} />;
 }
 
+function refusedNow(error: Error) {
+  return error instanceof StudioApiError && (error.status === 403 || error.status === 404);
+}
+
 export function QueryStatus<T>({ query, loading, failure, children }: QueryStatusProps<T>) {
   if (query.isPending) {
     return <LoadingState label={loading} />;
+  }
+  if (query.isError && query.data !== undefined && !refusedNow(query.error)) {
+    return (
+      <>
+        <p role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-box bg-warn-bg px-4 py-2 text-sm text-warn">
+          <span>The latest changes could not be loaded. You see what was loaded before.</span>
+          <Button
+            size="sm"
+            onClick={() => {
+              void query.refetch();
+            }}
+          >
+            Try again
+          </Button>
+        </p>
+        {children(query.data)}
+      </>
+    );
   }
   if (query.isError) {
     const { error } = query;

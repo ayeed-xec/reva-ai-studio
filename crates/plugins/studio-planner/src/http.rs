@@ -4,7 +4,7 @@ use axum::extract::{Path, Query, State};
 use axum::{Extension, Json};
 use serde::Deserialize;
 use studio_plugin::events::{Decision, DecisionKind};
-use studio_plugin::{Caller, PluginState, UserId};
+use studio_plugin::{Caller, PluginState, UserId, studio_date_time};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -46,10 +46,7 @@ fn tell(
 }
 
 fn when(reservation: &Reservation) -> String {
-    reservation
-        .starts_at
-        .format(&time::format_description::well_known::Rfc3339)
-        .unwrap_or_default()
+    studio_date_time(reservation.starts_at)
 }
 
 pub(crate) type Wired = Extension<Arc<Wiring>>;
@@ -123,10 +120,7 @@ pub(crate) async fn blocks(
         &format!(
             "GPU time from {} to {} is blocked: {}. Your booking in that time may need to move.",
             when(&block),
-            block
-                .ends_at
-                .format(&time::format_description::well_known::Rfc3339)
-                .unwrap_or_default(),
+            studio_date_time(block.ends_at),
             block.reason
         ),
     );
@@ -317,10 +311,6 @@ fn told_stranded(state: &PluginState, changed: gpus::Changed) -> Json<Gpu> {
 }
 
 fn notify_stranded(state: &PluginState, stranded: &[gpus::Stranded]) {
-    let format = |at: OffsetDateTime| {
-        at.format(&time::format_description::well_known::Rfc3339)
-            .unwrap_or_default()
-    };
     let mut labs: Vec<(Uuid, Uuid, String, usize, OffsetDateTime)> = Vec::new();
     for turn in stranded {
         state.publish(
@@ -332,8 +322,8 @@ fn notify_stranded(state: &PluginState, stranded: &[gpus::Stranded]) {
                 detail: format!(
                     "Your GPU turn in {} from {} to {} cannot run because its GPU was taken out of service. Your turn is kept; ask your mentor to re-plan the lab or book a catch-up turn.",
                     turn.title,
-                    format(turn.starts_at),
-                    format(turn.ends_at)
+                    studio_date_time(turn.starts_at),
+                    studio_date_time(turn.ends_at)
                 ),
             }
             .notice(),
@@ -361,7 +351,7 @@ fn notify_stranded(state: &PluginState, stranded: &[gpus::Stranded]) {
                 what: title.clone(),
                 detail: format!(
                     "{count} confirmed GPU turns in {title}, the first from {}, lost their GPU when an administrator took it out of service. Re-plan the lab so the students get new turns.",
-                    format(first)
+                    studio_date_time(first)
                 ),
             }
             .notice(),
@@ -493,29 +483,25 @@ pub(crate) async fn put_plan(
     )
     .await?;
     let reservation = &saved.reservation;
-    let format = |at: OffsetDateTime| {
-        at.format(&time::format_description::well_known::Rfc3339)
-            .unwrap_or_default()
-    };
     for moved in &saved.moved {
         let detail = match moved.change {
             crate::lab_plan::Change::Moved => format!(
                 "Your GPU turn in {} now runs from {} to {}.",
                 reservation.title,
-                format(moved.starts_at),
-                format(moved.ends_at)
+                studio_date_time(moved.starts_at),
+                studio_date_time(moved.ends_at)
             ),
             crate::lab_plan::Change::Added => format!(
                 "You now have a GPU turn in {} from {} to {}.",
                 reservation.title,
-                format(moved.starts_at),
-                format(moved.ends_at)
+                studio_date_time(moved.starts_at),
+                studio_date_time(moved.ends_at)
             ),
             crate::lab_plan::Change::Removed => format!(
                 "Your GPU turn in {} from {} to {} was removed when the lab was re-planned.",
                 reservation.title,
-                format(moved.starts_at),
-                format(moved.ends_at)
+                studio_date_time(moved.starts_at),
+                studio_date_time(moved.ends_at)
             ),
         };
         tell(

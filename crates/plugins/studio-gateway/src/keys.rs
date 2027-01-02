@@ -8,7 +8,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use studio_db::audit::{AuditId, NewAuditEvent};
-use studio_plugin::{PluginState, UserId};
+use studio_plugin::{PluginState, UserId, day_text, studio_date};
 use time::{Date, OffsetDateTime, PrimitiveDateTime, Time};
 use uuid::Uuid;
 
@@ -336,13 +336,17 @@ pub fn expiry(
             let last = ist_day(longest);
             if date < today {
                 return Err(GatewayError::InvalidKeyLifetime(format!(
-                    "The expiry date {date} is in the past. Choose {today} or a later date."
+                    "The expiry date {} is in the past. Choose {} or a later date.",
+                    day_text(date),
+                    day_text(today)
                 )));
             }
             if date > last {
                 return Err(GatewayError::InvalidKeyLifetime(format!(
-                    "An access key lasts at most {} days, so the latest expiry date is {last}; {date} was asked for.",
-                    rules.max_lifetime_days
+                    "An access key lasts at most {} days, so the latest expiry date is {}; {} was asked for.",
+                    rules.max_lifetime_days,
+                    day_text(last),
+                    day_text(date)
                 )));
             }
             let end = date.next_day().map_or(longest, |next| {
@@ -464,7 +468,7 @@ pub async fn mint(
             detail: format!(
                 "Created access key \"{}\", valid until {}",
                 key.name,
-                ist_day(expires_at)
+                studio_date(expires_at)
             ),
             at,
         },

@@ -1,7 +1,19 @@
+import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
 import type { Booking, BookingBoard, BookingPool, BookingState, LoanNote } from './api';
 
-const clockFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
+const clockFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: STUDIO_TIME_ZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+const weekdayFormat = new Intl.DateTimeFormat('en-GB', { timeZone: STUDIO_TIME_ZONE, weekday: 'long' });
+const dayFormat = new Intl.DateTimeFormat('en-GB', {
+  timeZone: STUDIO_TIME_ZONE,
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+});
 
 export function clockTime(iso: string): string {
   return clockFormat.format(new Date(iso));
@@ -11,8 +23,8 @@ export function span(startsAt: string, endsAt: string): string {
   return `${clockTime(startsAt)} to ${clockTime(endsAt)}`;
 }
 
-export function weekday(iso: string): string {
-  return weekdayFormat.format(new Date(iso));
+export function dayOf(iso: string): string {
+  return dayFormat.format(new Date(iso)).replace(',', '');
 }
 
 export function dayLabel(date: string, index: number): string {
@@ -22,7 +34,7 @@ export function dayLabel(date: string, index: number): string {
   if (index === 1) {
     return 'Tomorrow';
   }
-  return weekdayFormat.format(new Date(`${date}T12:00:00`));
+  return weekdayFormat.format(new Date(`${date}T12:00:00Z`));
 }
 
 export function duration(minutes: number): string {
@@ -42,15 +54,15 @@ export function sizesOf(board: BookingBoard): ShareSizes {
 
 export function shareName(sliceId: string | null, sizes?: ShareSizes): string {
   const size = sliceId === null ? undefined : sizes?.get(sliceId);
-  const kind = size === undefined ? 'GPU share' : `GPU share (${String(size)} GB)`;
-  return sliceId === null ? kind : `${sliceId} · ${kind}`;
+  const name = sliceId === null ? 'GPU share' : `GPU share ${sliceId}`;
+  return size === undefined ? name : `${name} (${String(size)} GB)`;
 }
 
 export function slotSummary(booking: Booking, sizes?: ShareSizes): string {
   if (booking.starts_at === null || booking.ends_at === null) {
     return 'Waiting list for the next time that opens up';
   }
-  return `${shareName(booking.slice_id, sizes)}, ${weekday(booking.starts_at)} ${span(booking.starts_at, booking.ends_at)}`;
+  return `${shareName(booking.slice_id, sizes)}, ${dayOf(booking.starts_at)}, ${span(booking.starts_at, booking.ends_at)}`;
 }
 
 export const stateLabels: Record<BookingState, string> = {

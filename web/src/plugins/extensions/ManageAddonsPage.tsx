@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
+import { Panel } from '../../ui/Panel';
 import { EmptyState } from '../../ui/states';
 import { AddAddon } from './AddAddon';
 import { installationsQuery, type Installation } from './api';
@@ -18,9 +19,10 @@ export default function ManageAddonsPage() {
     setFlow({ kind: 'open', waiting });
   }
 
+  const waiting = installations.data?.some((installation) => installation.state === 'waiting_for_approval') ?? false;
   const addButton = (
     <Button
-      variant="primary"
+      variant={waiting ? 'secondary' : 'primary'}
       onClick={() => {
         openFlow(null);
       }}
@@ -33,7 +35,7 @@ export default function ManageAddonsPage() {
     <>
       <PageHead
         title="Manage add-ons"
-        subtitle="Add-ons are separate services that add pages and features to the studio. Each one only does what you approve, and you can turn it off at any time."
+        subtitle="Separate services that add pages to the studio. Each one does only what you approve."
         actions={flow.kind === 'closed' && installations.data?.length !== 0 ? addButton : undefined}
       />
       {flow.kind === 'open' ? (
@@ -54,11 +56,18 @@ export default function ManageAddonsPage() {
               action={flow.kind === 'closed' ? addButton : undefined}
             />
           ) : (
-            <div className="flex flex-col gap-4">
-              {list.map((installation) => (
-                <InstalledAddon key={installation.id} installation={installation} onReview={openFlow} />
-              ))}
-            </div>
+            <Panel title="Installed" flush>
+              <ul className="divide-y divide-line">
+                {list.map((installation) => (
+                  <InstalledAddon
+                    key={installation.id}
+                    installation={installation}
+                    reviewing={flow.kind === 'open'}
+                    onReview={openFlow}
+                  />
+                ))}
+              </ul>
+            </Panel>
           )
         }
       </QueryStatus>

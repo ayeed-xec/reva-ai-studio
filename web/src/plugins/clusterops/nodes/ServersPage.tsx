@@ -1,39 +1,50 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
 import { QueryStatus } from '../../../shell/QueryStatus';
+import { ButtonLink } from '../../../ui/Button';
 import { PageHead } from '../../../ui/PageHead';
 import { UpdatedAgo } from '../../../ui/UpdatedAgo';
-import { Pill } from '../../../ui/Pill';
-import { Table } from '../../../ui/Table';
 import { EmptyState } from '../../../ui/states';
 import { serversQuery, type ClusterServer } from '../api';
 import { ConsoleLinks } from '../ConsoleLinks';
+import { Row, Rows } from '../Rows';
 import { GpuUseList, ServerState } from './ServerState';
 
-const columns = [
-  {
-    header: 'Server',
-    cell: (server: ClusterServer) => <Link to={`/clusterops/servers/${server.name}`}>{server.name}</Link>,
-  },
-  { header: 'Group', cell: (server: ClusterServer) => server.group ?? 'No group' },
-  { header: 'State', cell: (server: ClusterServer) => <ServerState server={server} /> },
-  { header: 'GPUs in use', cell: (server: ClusterServer) => <GpuUseList server={server} /> },
-  { header: 'Programs', cell: (server: ClusterServer) => String(server.programs), numeric: true },
-  {
-    header: 'Warnings',
-    cell: (server: ClusterServer) =>
-      server.warnings.length === 0 ? 'None' : <Pill tone="warn">{server.warnings.join(', ')}</Pill>,
-  },
-];
+function ServerRow({ server }: { server: ClusterServer }) {
+  const path = `/clusterops/servers/${server.name}`;
+  return (
+    <Row
+      title={server.name}
+      note={
+        <>
+          {`${server.group === null ? 'No group' : `Group ${server.group}`}, ${String(server.programs)} ${server.programs === 1 ? 'program' : 'programs'}`}
+          {server.warnings.length === 0 ? null : (
+            <span className="block font-medium text-warn">{server.warnings.join(', ')}</span>
+          )}
+        </>
+      }
+      status={<ServerState server={server} />}
+      facts={<GpuUseList server={server} />}
+      actions={
+        <ButtonLink size="sm" to={path} aria-label={`Open ${server.name}`}>
+          Open
+        </ButtonLink>
+      }
+    />
+  );
+}
+
+function urgency(server: ClusterServer) {
+  return !server.ready ? 0 : server.warnings.length > 0 ? 1 : 2;
+}
 
 export default function ServersPage() {
   const servers = useQuery(serversQuery);
   return (
     <>
       <PageHead
-        title="Servers and GPUs"
+        title="Servers"
         actions={<UpdatedAgo at={servers.dataUpdatedAt} />}
-        subtitle="Each server in the cluster, its group, its GPUs and what runs on it. Open a server to pause it or move its work off."
+        subtitle="Open a server to pause it or move its work off."
       />
       <ConsoleLinks />
       <QueryStatus query={servers} loading="Loading the servers" failure="The servers could not be loaded">
@@ -44,7 +55,13 @@ export default function ServersPage() {
               detail="Check that the cluster address and access key in the studio settings point at the right cluster."
             />
           ) : (
-            <Table caption="Servers" columns={columns} rows={list} rowKey={(server) => server.name} />
+            <Rows label="Servers">
+              {[...list]
+                .sort((one, other) => urgency(one) - urgency(other))
+                .map((server) => (
+                <ServerRow key={server.name} server={server} />
+              ))}
+            </Rows>
           )
         }
       </QueryStatus>

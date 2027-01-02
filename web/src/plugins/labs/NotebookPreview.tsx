@@ -91,6 +91,39 @@ function Block({ block }: { block: MarkdownBlock }) {
           ))}
         </ol>
       );
+    case 'quote':
+      return (
+        <blockquote className="border-l-2 border-line-strong pl-4 text-ink">
+          <Text text={block.text} />
+        </blockquote>
+      );
+    case 'table':
+      return (
+        <div className="overflow-x-auto">
+          <table className="text-left text-sm">
+            <thead>
+              <tr>
+                {block.header.map((cell, index) => (
+                  <th key={String(index)} scope="col" className="py-1.5 pr-6 font-normal text-muted">
+                    <Text text={cell} />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map((row, index) => (
+                <tr key={String(index)} className="border-t border-line align-top">
+                  {row.map((cell, at) => (
+                    <td key={String(at)} className="py-1.5 pr-6">
+                      <Text text={cell} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
     case 'code':
       return (
         <pre className="overflow-x-auto rounded-box bg-side p-3 font-mono text-xs">
@@ -102,7 +135,7 @@ function Block({ block }: { block: MarkdownBlock }) {
 
 export function Markdown({ source }: { source: string }) {
   return (
-    <div className="flex flex-col gap-2 text-sm text-text">
+    <div className="flex max-w-[72ch] flex-col gap-3 text-base text-text">
       {markdownBlocks(source).map((block, index) => (
         <Block key={String(index)} block={block} />
       ))}
@@ -113,8 +146,8 @@ export function Markdown({ source }: { source: string }) {
 function SourceBlock({ label, source }: { label: string; source: string }) {
   return (
     <figure className="m-0 flex flex-col gap-1">
-      <figcaption className="text-xs font-semibold text-muted">{label}</figcaption>
-      <pre className="overflow-x-auto rounded-box border border-line bg-side p-3 font-mono text-xs text-text">
+      <figcaption className="text-xs text-muted">{label}</figcaption>
+      <pre className="overflow-x-auto rounded-box bg-side p-4 font-mono text-xs text-text">
         <code>{source}</code>
       </pre>
     </figure>

@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -10,10 +11,12 @@ use crate::docker::{
 };
 
 const CONNECT_LIMIT: Duration = Duration::from_secs(10);
+const RUNS_AT_ONCE: NonZeroU32 = NonZeroU32::MIN.saturating_add(3);
 const LONGEST_WAIT: Duration = Duration::from_secs(15 * 60);
 
 pub struct RemoteRunner {
     address: String,
+    at_once: NonZeroU32,
 }
 
 impl RemoteRunner {
@@ -21,12 +24,23 @@ impl RemoteRunner {
     pub fn new(address: &str) -> Self {
         Self {
             address: address.to_owned(),
+            at_once: RUNS_AT_ONCE,
         }
+    }
+
+    #[must_use]
+    pub fn at_most(mut self, at_once: NonZeroU32) -> Self {
+        self.at_once = at_once;
+        self
     }
 }
 
 #[async_trait]
 impl GradingRunner for RemoteRunner {
+    fn at_once(&self) -> NonZeroU32 {
+        self.at_once
+    }
+
     async fn grade(&self, run: &GradingRun) -> Result<GradingOutcome, GradingError> {
         let message = serde_json::to_vec(&serde_json::json!({
             "driver": DRIVER,

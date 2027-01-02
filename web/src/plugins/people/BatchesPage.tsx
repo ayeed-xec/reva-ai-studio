@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
@@ -7,18 +8,32 @@ import { cohortsQuery } from './api';
 import { NewBatchForm } from './NewBatchForm';
 import { TermOverview } from './TermOverview';
 
-function focusNewBatch() {
-  document.querySelector<HTMLInputElement>('form[aria-label="New batch"] input')?.focus();
-}
-
 export default function BatchesPage() {
   const cohorts = useQuery(cohortsQuery);
+  const [adding, setAdding] = useState(false);
+  const start = () => {
+    setAdding(true);
+  };
   return (
     <>
       <PageHead
         title="Batches"
-        subtitle="Each batch with its students, teachers and labs. Open a batch to add teachers or import its class list."
+        subtitle="Open a batch to add its teachers or import its class list."
+        actions={
+          adding || cohorts.data?.length === 0 ? null : (
+            <Button variant="primary" onClick={start}>
+              New batch
+            </Button>
+          )
+        }
       />
+      {adding ? (
+        <NewBatchForm
+          onClose={() => {
+            setAdding(false);
+          }}
+        />
+      ) : null}
       <QueryStatus query={cohorts} loading="Loading the batches" failure="The batches could not be loaded">
         {(list) =>
           list.length === 0 ? (
@@ -26,9 +41,11 @@ export default function BatchesPage() {
               title="No batches yet"
               detail="Create a batch, then add its teachers and import its class list."
               action={
-                <Button variant="primary" onClick={focusNewBatch}>
-                  Create a batch
-                </Button>
+                adding ? undefined : (
+                  <Button variant="primary" onClick={start}>
+                    Create a batch
+                  </Button>
+                )
               }
             />
           ) : (
@@ -36,7 +53,6 @@ export default function BatchesPage() {
           )
         }
       </QueryStatus>
-      <NewBatchForm />
     </>
   );
 }

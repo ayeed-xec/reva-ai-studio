@@ -165,7 +165,8 @@ fn one(noun: &str) -> String {
     } else {
         single
     };
-    let article = if single.starts_with(['a', 'e', 'i', 'o', 'u']) {
+    let sounds_like_you = single.starts_with("us") || single.starts_with("uni");
+    let article = if single.starts_with(['a', 'e', 'i', 'o', 'u']) && !sounds_like_you {
         "an"
     } else {
         "a"
@@ -176,6 +177,13 @@ fn one(noun: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picks_the_article_by_sound() {
+        assert_eq!(one("usage"), "a usage");
+        assert_eq!(one("users"), "a user");
+        assert_eq!(one("uploads"), "an upload");
+    }
 
     #[test]
     fn names_known_changes_in_plain_words() {

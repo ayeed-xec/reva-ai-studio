@@ -10,18 +10,18 @@ async fn sessions_still_end_on_time_while_booking_is_off() -> TestResult {
     let studio = Studio::with_student_slices(&["S3"]).await?;
     let booking = Booking::new(studio.desk());
 
-    let while_off: Vec<(&str, bool)> = booking
+    let while_off: Vec<(&str, bool, bool)> = booking
         .jobs()
         .iter()
-        .map(|job| (job.kind(), job.runs_while_off()))
+        .map(|job| (job.kind(), job.runs_while_off(), job.runs_every_minute()))
         .collect();
 
     assert_eq!(
         while_off,
         [
-            ("booking.tend_cards", true),
-            ("booking.apply_time_rules", true),
-            ("booking.reconcile", false)
+            ("booking.tend_cards", true, false),
+            ("booking.apply_time_rules", true, true),
+            ("booking.reconcile", false, true)
         ]
     );
     Ok(())

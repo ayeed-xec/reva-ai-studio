@@ -54,8 +54,8 @@ export function AccessKeyForm({ rules, onCreated, onCancel }: AccessKeyFormProps
 
   return (
     <Panel title="Create an access key">
-      <form aria-label="Create an access key" onSubmit={submit} className="flex flex-col gap-3">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
+      <form aria-label="Create an access key" onSubmit={submit} className="flex flex-col gap-5">
+        <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
           <Field label="Name" hint="What will you use it for? For example: My laptop, or VS Code.">
             {(control) => (
               <TextInput
@@ -102,7 +102,8 @@ export function AccessKeyForm({ rules, onCreated, onCancel }: AccessKeyFormProps
             {creating.error.message}
           </p>
         ) : null}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={onCancel}>Cancel</Button>
           <Button
             type="submit"
             variant="primary"
@@ -110,7 +111,6 @@ export function AccessKeyForm({ rules, onCreated, onCancel }: AccessKeyFormProps
           >
             Create access key
           </Button>
-          <Button onClick={onCancel}>Cancel</Button>
         </div>
       </form>
     </Panel>

@@ -232,12 +232,12 @@ describe('adding a model', () => {
     );
     renderStudio({ plugins, nav, path: '/clusterops/models' });
 
-    const transfers = await screen.findByRole('table', {
+    const transfers = await screen.findByRole('list', {
       name: /Recent downloads and copies/,
     });
     expect(within(transfers).getByText('llama-3.1-8b')).toBeInTheDocument();
     expect(within(transfers).getByText('In progress')).toBeInTheDocument();
-    const folders = screen.getByRole('table', { name: /Last checked/ });
+    const folders = screen.getByRole('list', { name: /Last checked/ });
     expect(within(folders).getByText('Embedding')).toBeInTheDocument();
     expect(within(folders).getByText('Can be served')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add a model' })).toHaveAttribute('href', '/clusterops/models/add');

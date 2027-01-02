@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button, ButtonLink } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
@@ -19,10 +20,11 @@ import {
   type Rung,
 } from './api';
 import { experimentsQuery, timetablePath } from './experimentsApi';
-import { describeSlot, formatMoment, formatPeriod, fromLocalInput, readyReasons, toLocalInput } from './labels';
+import { describeSlot, formatMoment, formatPeriod, readyReasons } from './labels';
+import { requiredFiles } from './labSteps';
 import { useBatchChoices, useManagesBatches } from './useLabRights';
+import { fromStudioInput, toStudioInput } from '../../ui/formatDate';
 
-const requiredFiles = ['notebook.ipynb', 'checks.py'];
 const week = 7 * 24 * 60 * 60 * 1000;
 
 interface NoticeProps {
@@ -86,8 +88,8 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
   const slots = useQuery(classSlotsQuery);
   const [slotId, setSlotId] = useState('');
   const [chosen, setChosen] = useState('');
-  const [opensAt, setOpensAt] = useState(() => toLocalInput(new Date()));
-  const [dueAt, setDueAt] = useState(() => toLocalInput(new Date(Date.now() + week)));
+  const [opensAt, setOpensAt] = useState(() => toStudioInput(new Date()));
+  const [dueAt, setDueAt] = useState(() => toStudioInput(new Date(Date.now() + week)));
   const [published, setPublished] = useState<string | null>(null);
   const [untested, setUntested] = useState(false);
   const experiments = useQuery(experimentsQuery(lab.id, version.number));
@@ -102,8 +104,10 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
   const needsCheck = rung === 'training_slice' && slot !== undefined;
   const capacity = useQuery(capacityQuery(lab.id, version.number, slot?.id ?? null, needsCheck));
   const missing = requiredFiles.filter((name) => !version.files.includes(name));
+  const early = opensAt !== '' && dueAt !== '' && dueAt <= opensAt;
   const blocked =
     missing.length > 0 ||
+    early ||
     batch === undefined ||
     (rung === 'training_slice' && (slot === undefined || capacity.data?.state !== 'reserved')) ||
     (needsTrial && !untested);
@@ -112,13 +116,13 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
       publish(lab.id, version.number, {
         cohort_id: batchId,
         class_slot_id: slot?.id ?? null,
-        opens_at: fromLocalInput(opensAt),
-        due_at: fromLocalInput(dueAt),
+        opens_at: fromStudioInput(opensAt),
+        due_at: fromStudioInput(dueAt),
         acknowledged_untested: needsTrial && untested,
       }),
     onSuccess: async ({ capacity: held }) => {
       const reserved = held === 'reserved' && slot !== undefined ? ` The shared training GPU is held for ${slot.name}.` : '';
-      const text = `Published ${lab.slug} to ${batch?.name ?? 'your batch'}. Students see it from ${formatMoment(fromLocalInput(opensAt))}.${reserved}`;
+      const text = `Published ${lab.slug} to ${batch?.name ?? 'your batch'}. Students see it from ${formatMoment(fromStudioInput(opensAt))}.${reserved}`;
       setPublished(text);
       show(text, 'ok');
       await queryClient.invalidateQueries({ queryKey: ['labs'] });
@@ -138,12 +142,12 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
   ];
 
   return (
-    <form aria-label="Publish" onSubmit={submit} className="flex flex-col gap-3">
-      <p className="text-sm text-muted">
-        Students in the batch see this lab from the Opens time and can work on it until Due. After publishing, the files
-        are locked; make changes in a new version.
+    <form aria-label="Publish" onSubmit={submit} className="flex flex-col gap-5">
+      <p className="max-w-[64ch] text-sm text-muted">
+        Students see the lab from the opening time. Work handed in after the due time is marked late. Publishing locks the
+        files; later changes need a new version.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Batch">
           {(control) => (
             <Select
@@ -158,7 +162,6 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
             />
           )}
         </Field>
-        <div className="hidden sm:block" />
         <Field label="Opens">
           {(control) => (
             <TextInput
@@ -172,7 +175,7 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
             />
           )}
         </Field>
-        <Field label="Due">
+        <Field label="Due" error={early ? 'Choose a time after the lab opens.' : undefined}>
           {(control) => (
             <TextInput
               {...control}
@@ -209,7 +212,12 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
       </details>
       <CapacityNotice rung={rung} slot={slot} answer={capacity.data} />
       {missing.length === 0 ? null : (
-        <p className="text-sm text-warn">Add {missing.join(' and ')} to the lab files before publishing.</p>
+        <p className="text-sm text-warn">
+          Add {missing.join(' and ')} to the lab files before publishing.{' '}
+          <Link to="?step=content" replace className="font-medium text-action">
+            Go to Content
+          </Link>
+        </p>
       )}
       {capacity.error === null ? null : (
         <p role="alert" className="text-sm font-medium text-err">
@@ -218,7 +226,12 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
       )}
       {needsTrial ? (
         <div className="flex flex-col gap-1 text-sm">
-          <p className="text-warn">Run a trial of this version and let every check pass before publishing.</p>
+          <p className="text-warn">
+            Run a trial of this version and let every check pass before publishing.{' '}
+            <Link to="?step=test" replace className="font-medium text-action">
+              Go to Test
+            </Link>
+          </p>
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -243,7 +256,7 @@ function PublishForm({ lab, version, batches }: PublishFormProps) {
           <ButtonLink to={timetablePath}>Timetable and booking</ButtonLink>
         </p>
       )}
-      <div>
+      <div className="flex justify-end">
         <Button type="submit" variant="primary" disabled={blocked || release.isPending}>
           {release.isPending ? 'Publishing' : batch === undefined ? 'Publish to a batch' : `Publish to ${batch.name}`}
         </Button>

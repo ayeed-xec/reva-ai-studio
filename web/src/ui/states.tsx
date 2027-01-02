@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { Button } from './Button';
+import { DotArt } from './DotArt';
 
 export const HelpContactContext = createContext<string | null>(null);
 
@@ -23,12 +24,15 @@ function StateFrame({ title, detail, role, help = false, children }: StateFrameP
   return (
     <div
       role={role}
-      className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-canvas px-6 py-10 text-center motion-safe:animate-fade-in"
+      className="flex flex-col items-center gap-2 rounded-panel bg-bg px-6 pt-10 pb-12 text-center shadow-cell motion-safe:animate-fade-in"
     >
-      <h2 className="text-md font-semibold text-ink">{title}</h2>
-      <p className="max-w-prose text-sm text-muted">{detail}</p>
+      <div aria-hidden="true" className="mb-4 h-20 w-44 overflow-hidden rounded-lg bg-ink">
+        <DotArt across={22} down={10} seed={title.length} />
+      </div>
+      <h2 className="text-lg font-medium tracking-tight text-ink">{title}</h2>
+      <p className="max-w-[52ch] text-base text-muted">{detail}</p>
       {children === undefined || children === null ? null : (
-        <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">{children}</div>
       )}
       {help ? <HelpContact /> : null}
     </div>
@@ -97,7 +101,7 @@ export function ErrorState({ title, detail, details, retryLabel = 'Try again', o
         </details>
       )}
       {onRetry === undefined ? undefined : (
-        <Button variant="primary" onClick={onRetry}>
+        <Button onClick={onRetry}>
           {retryLabel}
         </Button>
       )}

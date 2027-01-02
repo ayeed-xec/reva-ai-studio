@@ -32,8 +32,17 @@ pub(crate) struct Pass {
 pub(crate) fn handler(desk: Arc<Experiments>) -> JobHandler {
     JobHandler::new(move |_: AdmitJobs, state: PluginState| {
         let desk = Arc::clone(&desk);
-        async move { run(&state, &desk).await.map(drop) }
+        async move {
+            let db = state.db.pool();
+            if store::held_jobs(db).await?.is_empty()
+                && store::admitted_live_jobs(db).await?.is_empty()
+            {
+                return Ok(());
+            }
+            run(&state, &desk).await.map(drop)
+        }
     })
+    .every_minute()
 }
 
 pub(crate) async fn run(state: &PluginState, desk: &Experiments) -> Result<Pass, QueueError> {
@@ -204,14 +213,7 @@ async fn startable(
     let settings = &desk.settings;
     let (image, gpu_shares, max_run_hours) = service::checked_job(settings, job)?;
     let windows = store::approved_windows(state.db.pool(), job.owner_id, now).await?;
-    domain::admit(
-        gpu_shares,
-        service::hours(max_run_hours),
-        &windows,
-        now,
-        settings.offset,
-    )
-    .map_err(|refusal| {
+    domain::admit(gpu_shares, service::hours(max_run_hours), &windows, now).map_err(|refusal| {
         QueueError::Invalid(format!(
             "It did not start before its whole-GPU window ran out. {refusal}"
         ))

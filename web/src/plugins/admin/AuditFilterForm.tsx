@@ -7,10 +7,11 @@ import { personName } from './people';
 
 interface AuditFilterFormProps {
   applied: AuditFilters;
+  filtered: boolean;
   onApply: (filters: AuditFilters) => void;
 }
 
-export function AuditFilterForm({ applied, onApply }: AuditFilterFormProps) {
+export function AuditFilterForm({ applied, filtered, onApply }: AuditFilterFormProps) {
   const actors = useQuery(actorsQuery);
   const [draft, setDraft] = useState(applied);
   const actorChoices = [
@@ -24,16 +25,9 @@ export function AuditFilterForm({ applied, onApply }: AuditFilterFormProps) {
   }
 
   return (
-    <form aria-label="Filter the audit log" onSubmit={submit} className="flex flex-col gap-3 rounded-box border border-line bg-bg p-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Field
-          label="Who"
-          hint={
-            actors.isError
-              ? 'The list of people could not be loaded. Filter by action or date instead.'
-              : 'One person, or everyone.'
-          }
-        >
+    <form aria-label="Filter the audit log" onSubmit={submit} className="flex flex-col gap-4">
+      <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_10rem_10rem_auto]">
+        <Field label="Who">
           {(control) => (
             <Select
               {...control}
@@ -45,44 +39,7 @@ export function AuditFilterForm({ applied, onApply }: AuditFilterFormProps) {
             />
           )}
         </Field>
-        <Field label="Action" hint="Text in the method or address, such as PUT /api/admin.">
-          {(control) => (
-            <TextInput
-              {...control}
-              value={draft.action}
-              onChange={(event) => {
-                setDraft({ ...draft, action: event.target.value });
-              }}
-            />
-          )}
-        </Field>
-        <Field label="From" hint="From the start of this day.">
-          {(control) => (
-            <TextInput
-              {...control}
-              type="date"
-              value={draft.from}
-              onChange={(event) => {
-                setDraft({ ...draft, from: event.target.value });
-              }}
-            />
-          )}
-        </Field>
-        <Field label="To" hint="Up to the end of this day.">
-          {(control) => (
-            <TextInput
-              {...control}
-              type="date"
-              value={draft.to}
-              onChange={(event) => {
-                setDraft({ ...draft, to: event.target.value });
-              }}
-            />
-          )}
-        </Field>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Area" hint="One part of the studio, or all of it.">
+        <Field label="Area">
           {(control) => (
             <Select
               {...control}
@@ -94,31 +51,81 @@ export function AuditFilterForm({ applied, onApply }: AuditFilterFormProps) {
             />
           )}
         </Field>
-        <label className="flex items-center gap-2 self-center text-sm text-text lg:col-span-3">
-          <input
-            type="checkbox"
-            className="size-4 accent-action"
-            checked={draft.anonymous === 'shown'}
-            onChange={(event) => {
-              setDraft({ ...draft, anonymous: event.target.checked ? 'shown' : '' });
-            }}
-          />
-          Show refused calls from people who were not signed in
-        </label>
+        <Field label="From">
+          {(control) => (
+            <TextInput
+              {...control}
+              type="date"
+              value={draft.from}
+              onChange={(event) => {
+                setDraft({ ...draft, from: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+        <Field label="To">
+          {(control) => (
+            <TextInput
+              {...control}
+              type="date"
+              value={draft.to}
+              onChange={(event) => {
+                setDraft({ ...draft, to: event.target.value });
+              }}
+            />
+          )}
+        </Field>
+        <div className="col-span-2 flex h-11 items-center gap-2 lg:col-span-1">
+          <Button type="submit">Apply filters</Button>
+          {filtered ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setDraft(noAuditFilters);
+                onApply(noAuditFilters);
+              }}
+            >
+              Clear
+            </Button>
+          ) : null}
+        </div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary">
-          Apply filters
-        </Button>
-        <Button
-          onClick={() => {
-            setDraft(noAuditFilters);
-            onApply(noAuditFilters);
-          }}
-        >
-          Clear filters
-        </Button>
-      </div>
+      {actors.isError ? (
+        <p className="text-sm text-muted">The list of people could not be loaded. Filter by area or date instead.</p>
+      ) : null}
+      <details open={applied.action !== '' || applied.anonymous !== ''} className="text-sm">
+        <summary className="cursor-pointer font-medium text-muted hover:text-ink">
+          {applied.anonymous === 'shown'
+            ? 'More filters'
+            : 'More filters. Refused calls from people who were not signed in are hidden.'}
+        </summary>
+        <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-4">
+          <div className="w-full sm:w-80">
+            <Field label="Action" hint="Text in the method or address, such as PUT /api/admin.">
+              {(control) => (
+                <TextInput
+                  {...control}
+                  value={draft.action}
+                  onChange={(event) => {
+                    setDraft({ ...draft, action: event.target.value });
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+          <label className="flex min-h-11 items-center gap-2 self-start text-text sm:mt-7">
+            <input
+              type="checkbox"
+              className="size-4 accent-action"
+              checked={draft.anonymous === 'shown'}
+              onChange={(event) => {
+                setDraft({ ...draft, anonymous: event.target.checked ? 'shown' : '' });
+              }}
+            />
+            Show refused calls from people who were not signed in
+          </label>
+        </div>
+      </details>
     </form>
   );
 }

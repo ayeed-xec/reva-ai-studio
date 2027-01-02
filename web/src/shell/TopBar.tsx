@@ -1,11 +1,9 @@
-import type { RefObject } from 'react';
-import { Link } from 'react-router';
+import type { ReactNode, RefObject } from 'react';
 import type { Person } from '../api/client';
 import { Icon } from '../ui/Icon';
 import { MenuButton } from '../ui/Menu';
 import { Pill } from '../ui/Pill';
 import { initials } from './persona';
-import revaLogo from './reva-university-logo.svg';
 
 interface TopBarProps {
   person: Person | undefined;
@@ -14,7 +12,9 @@ interface TopBarProps {
   onToggleNav: () => void;
   menuButton: RefObject<HTMLButtonElement>;
   onSignOut: () => void;
-  showNavToggle?: boolean;
+  slot: (element: HTMLElement | null) => void;
+  tools?: ReactNode;
+  children: ReactNode;
 }
 
 export function TopBar({
@@ -24,11 +24,12 @@ export function TopBar({
   onToggleNav,
   menuButton,
   onSignOut,
-  showNavToggle = true,
+  slot,
+  tools,
+  children,
 }: TopBarProps) {
   return (
-    <header className="z-30 flex h-13 shrink-0 items-center gap-3 border-t-3 border-b border-t-brand border-b-line bg-bg px-4 sm:gap-4">
-      {showNavToggle ? (
+    <header className="z-10 flex h-16 shrink-0 items-center gap-3 bg-bg px-4 sm:pr-4 sm:pl-7">
         <button
           ref={menuButton}
           type="button"
@@ -40,19 +41,12 @@ export function TopBar({
         >
           <Icon name="menu" />
         </button>
-      ) : null}
-      <Link
-        to="/"
-        aria-label="REVA AI Studio home"
-        className="flex min-w-0 items-center gap-3 rounded-box no-underline"
-      >
-        <img src={revaLogo} alt="REVA University" width="108" height="30" className="h-7 w-auto shrink-0 sm:h-9" />
-        <span className="hidden border-l border-line-strong pl-3 text-sm font-semibold whitespace-nowrap text-ink sm:inline">
-          AI Studio
-        </span>
-      </Link>
+        <div ref={slot} className="group/bar flex min-w-0 flex-1 items-center">
+          {children}
+        </div>
       {person === undefined ? null : (
-        <div className="ml-auto flex shrink-0 items-center">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {tools}
           <MenuButton
             accessibleName={`Account menu for ${person.display_name}`}
             buttonClassName="flex items-center gap-2 rounded-pill py-1 pr-2 pl-1 text-ink hover:bg-hover"
@@ -60,11 +54,11 @@ export function TopBar({
               <>
                 <span
                   aria-hidden="true"
-                  className="flex size-8 items-center justify-center rounded-pill bg-tint text-xs font-bold text-action ring-1 ring-brand/30"
+                  className="flex size-9 items-center justify-center rounded-pill bg-ink text-xs font-medium text-bg"
                 >
                   {initials(person.display_name)}
                 </span>
-                <span className="hidden max-w-48 truncate text-sm font-medium sm:inline">{person.display_name}</span>
+                <span className="sr-only">{person.display_name}</span>
               </>
             }
             header={
@@ -81,6 +75,7 @@ export function TopBar({
             }
             items={[
               { kind: 'link', label: 'My account', to: '/account' },
+              { kind: 'link', label: 'Help', to: '/help' },
               { label: 'Sign out', onSelect: onSignOut },
             ]}
           />

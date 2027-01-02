@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import type { StudioPlugin } from '../../shell/plugin';
+import { findLabs } from './find';
 
 const LabListPage = lazy(() => import('./LabListPage'));
 const LabPage = lazy(() => import('./LabPage'));
@@ -13,6 +14,7 @@ const LibraryAdminPage = lazy(() => import('./LibraryAdminPage'));
 
 export const labsPlugin: StudioPlugin = {
   id: 'labs',
+  find: findLabs,
   routes: [
     { path: 'labs', element: <LabListPage /> },
     { path: 'labs/:assignmentId', element: <LabPage /> },

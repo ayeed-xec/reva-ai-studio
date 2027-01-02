@@ -31,9 +31,9 @@ describe('shell chrome', () => {
   it('shows_the_university_logo_beside_the_product_name', async () => {
     chromeStudio();
 
-    const banner = await screen.findByRole('banner');
-    expect(within(banner).getByRole('img', { name: 'REVA University' })).toBeInTheDocument();
-    expect(within(banner).getByText('AI Studio')).toBeInTheDocument();
+    const home = within(await screen.findByRole('navigation', { name: 'Studio' })).getByRole('link', { name: 'REVA AI Studio home' });
+    expect(home.querySelector('img[alt="REVA University"]')).not.toBeNull();
+    expect(home).toHaveTextContent('AI Studio');
   });
 
   it('keeps_the_header_outside_the_scrolling_content', async () => {
@@ -45,7 +45,8 @@ describe('shell chrome', () => {
     expect(banner).not.toContainElement(main);
     expect(main).not.toContainElement(banner);
     expect(main).toHaveClass('overflow-y-auto');
-    expect(banner.parentElement).toHaveClass('h-screen', 'overflow-hidden');
+    expect(banner.parentElement).toHaveClass('overflow-hidden');
+    expect(nav.parentElement).toHaveClass('h-screen', 'overflow-hidden');
     expect(nav.parentElement).not.toBe(banner.parentElement);
   });
 

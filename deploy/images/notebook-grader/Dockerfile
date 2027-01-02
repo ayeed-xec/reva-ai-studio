@@ -15,6 +15,7 @@ RUN pip install \
     numpy==2.5.5 \
     pandas==3.1.2 \
     scikit-learn==1.9.1 \
+    opencv-python-headless==5.1.0.95 \
     matplotlib==3.11.2
 
 USER 65534:65534

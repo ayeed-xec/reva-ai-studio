@@ -2,7 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Button } from '../../ui/Button';
 import { Field, Select, TextInput } from '../../ui/Field';
+import { SplitLayout } from '../../ui/SplitLayout';
 import { optionsKey, gigabytes, uploadDataset, type ClassOptions, type ClassRun } from './api';
+import { Summary } from './Summary';
 
 interface ClassRunFormProps {
   options: ClassOptions;
@@ -11,6 +13,8 @@ interface ClassRunFormProps {
   onStart: (run: ClassRun) => void;
 }
 
+const fileInput =
+  'w-full rounded-box bg-side p-2 text-sm text-muted file:mr-4 file:h-9 file:cursor-pointer file:rounded-pill file:border file:border-line-strong file:bg-bg file:px-4 file:text-sm file:font-medium file:text-ink';
 const KIB = 1024;
 const RANKS: readonly ClassRun['lora_rank'][] = [8, 16];
 const SEQ_LENS: readonly ClassRun['seq_len'][] = [256, 512, 1024];
@@ -64,7 +68,7 @@ function DatasetUpload({ maxKib, onUploaded }: { maxKib: number; onUploaded: (id
           type="file"
           accept=".jsonl,application/jsonl,text/plain"
           disabled={upload.isPending}
-          className="text-sm"
+          className={fileInput}
           onChange={(event) => {
             void chosen(event);
           }}
@@ -98,143 +102,159 @@ export function ClassRunForm({ options, starting, failure, onStart }: ClassRunFo
     });
   }
 
+  const facts = [
+    { label: 'Run', value: name.trim() === '' ? 'Not named yet' : name.trim() },
+    { label: 'Model', value: options.models.find((option) => option.id === model)?.label ?? 'Not chosen' },
+    { label: 'Passes', value: epochs },
+    { label: 'Waiting now', value: String(options.queue.waiting) },
+  ];
+
   return (
-    <div className="flex max-w-xl flex-col gap-4">
-      <DatasetUpload maxKib={options.dataset_max_kib} onUploaded={setDataset} />
-      <form aria-label="New class fine-tune run" onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="Run name" hint="A short name you will recognise, such as quiz-answers-1.">
-          {(control) => (
-            <TextInput
-              {...control}
-              required
-              maxLength={80}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field
-          label="Base model"
-          hint={
-            needs === undefined
-              ? 'Choose a model.'
-              : `Needs about ${gigabytes(needs)} of the ${gigabytes(options.budget_mib)} a class run may use, with the usual settings.`
-          }
-        >
-          {(control) => (
-            <Select
-              {...control}
-              value={model}
-              options={options.models.map((option) => ({ value: option.id, label: option.label }))}
-              onChange={(event) => {
-                setModel(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field
-          label="Dataset"
-          hint={
-            options.datasets.length === 0 && options.library.length === 0
-              ? 'Upload a dataset above first, or add a small JSON Lines file on the Datasets page.'
-              : 'One you uploaded here, or one of your own datasets from the Datasets page that is small enough.'
-          }
-        >
-          {(control) => (
-            <Select
-              {...control}
-              value={dataset}
-              options={[
-                ...options.datasets.map((option) => ({
-                  value: option.id,
-                  label: `${option.name} · ${String(option.examples)} examples`,
-                })),
-                ...options.library.map((option) => ({
-                  value: option.id,
-                  label: `${option.name} · v${String(option.version)} from your datasets`,
-                })),
-              ]}
-              onChange={(event) => {
-                setDataset(event.target.value);
-              }}
-            />
-          )}
-        </Field>
-        <details className="rounded-box border border-line px-3 py-2">
-          <summary className="cursor-pointer text-sm font-medium">Advanced settings</summary>
-          <p className="mt-2 text-sm text-muted">
-            The usual settings suit most datasets. Longer sequences and bigger batches need more memory; a run that
-            needs more than {gigabytes(options.budget_mib)} is refused.
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-4">
-            <Field label="LoRA rank">
+    <form aria-label="New class fine-tune run" onSubmit={submit}>
+      <SplitLayout
+        aside={
+          <Summary title="Your run" facts={facts}>
+            <p className="text-sm text-muted">
+              {noMinutes
+                ? 'You have used all of today’s fine-tune minutes. They come back at midnight.'
+                : `Your run joins the class queue and trains for up to ${String(Math.min(options.run_minutes, options.minutes_left))} minutes. You have ${String(options.minutes_left)} minutes left today.`}
+            </p>
+            {failure === undefined ? null : (
+              <p role="alert" className="text-sm font-medium text-err">
+                {failure}
+              </p>
+            )}
+            <div className="grid">
+              <Button type="submit" variant="primary" disabled={starting || noMinutes || dataset === ''}>
+                {starting ? 'Joining the queue' : 'Start run'}
+              </Button>
+            </div>
+          </Summary>
+        }
+      >
+        <div className="flex flex-col gap-6">
+          <div className="grid items-start gap-x-5 gap-y-6 sm:grid-cols-2">
+            <Field label="Run name" hint="Such as quiz-answers-1.">
               {(control) => (
-                <Select
+                <TextInput
                   {...control}
-                  value={rank}
-                  options={numbers(RANKS, '')}
+                  required
+                  maxLength={80}
+                  value={name}
                   onChange={(event) => {
-                    setRank(event.target.value);
+                    setName(event.target.value);
                   }}
                 />
               )}
             </Field>
-            <Field label="Examples per step">
+            <Field
+              label="Base model"
+              hint={
+                needs === undefined
+                  ? 'Choose a model.'
+                  : `Needs about ${gigabytes(needs)} of the ${gigabytes(options.budget_mib)} a class run may use, with the usual settings.`
+              }
+            >
               {(control) => (
                 <Select
                   {...control}
-                  value={microBatch}
-                  options={numbers(range(options.max_micro_batch), '')}
+                  value={model}
+                  options={options.models.map((option) => ({ value: option.id, label: option.label }))}
                   onChange={(event) => {
-                    setMicroBatch(event.target.value);
-                  }}
-                />
-              )}
-            </Field>
-            <Field label="Sequence length">
-              {(control) => (
-                <Select
-                  {...control}
-                  value={seqLen}
-                  options={numbers(SEQ_LENS, ' tokens')}
-                  onChange={(event) => {
-                    setSeqLen(event.target.value);
-                  }}
-                />
-              )}
-            </Field>
-            <Field label="Passes over the dataset">
-              {(control) => (
-                <Select
-                  {...control}
-                  value={epochs}
-                  options={numbers(range(options.max_epochs), '')}
-                  onChange={(event) => {
-                    setEpochs(event.target.value);
+                    setModel(event.target.value);
                   }}
                 />
               )}
             </Field>
           </div>
-        </details>
-        {failure === undefined ? null : (
-          <p role="alert" className="text-sm font-medium text-err">
-            {failure}
-          </p>
-        )}
-        <p className="text-sm text-muted">
-          {noMinutes
-            ? 'You have used all of today’s fine-tune minutes. They come back at midnight.'
-            : `Your run joins the class queue and trains for up to ${String(Math.min(options.run_minutes, options.minutes_left))} minutes. You have ${String(options.minutes_left)} minutes left today.`}
-        </p>
-        <div>
-          <Button type="submit" variant="primary" disabled={starting || noMinutes || dataset === ''}>
-            {starting ? 'Joining the queue' : 'Start run'}
-          </Button>
+          <Field
+            label="Dataset"
+            hint={
+              options.datasets.length === 0 && options.library.length === 0
+                ? 'Upload a dataset below first, or add a small JSON Lines file on the Datasets page.'
+                : 'One you uploaded here, or one of your own datasets from the Datasets page that is small enough.'
+            }
+          >
+            {(control) => (
+              <Select
+                {...control}
+                value={dataset}
+                options={[
+                  ...options.datasets.map((option) => ({
+                    value: option.id,
+                    label: `${option.name}, ${String(option.examples)} examples`,
+                  })),
+                  ...options.library.map((option) => ({
+                    value: option.id,
+                    label: `${option.name}, v${String(option.version)} from your datasets`,
+                  })),
+                ]}
+                onChange={(event) => {
+                  setDataset(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+          <DatasetUpload maxKib={options.dataset_max_kib} onUploaded={setDataset} />
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">Advanced settings</summary>
+            <p className="mt-2 text-sm text-muted">
+              The usual settings suit most datasets. Longer sequences and bigger batches need more memory; a run that
+              needs more than {gigabytes(options.budget_mib)} is refused.
+            </p>
+            <div className="mt-5 grid items-start gap-x-5 gap-y-6 sm:grid-cols-2">
+              <Field label="LoRA rank">
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={rank}
+                    options={numbers(RANKS, '')}
+                    onChange={(event) => {
+                      setRank(event.target.value);
+                    }}
+                  />
+                )}
+              </Field>
+              <Field label="Examples per step">
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={microBatch}
+                    options={numbers(range(options.max_micro_batch), '')}
+                    onChange={(event) => {
+                      setMicroBatch(event.target.value);
+                    }}
+                  />
+                )}
+              </Field>
+              <Field label="Sequence length">
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={seqLen}
+                    options={numbers(SEQ_LENS, ' tokens')}
+                    onChange={(event) => {
+                      setSeqLen(event.target.value);
+                    }}
+                  />
+                )}
+              </Field>
+              <Field label="Passes over the dataset">
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={epochs}
+                    options={numbers(range(options.max_epochs), '')}
+                    onChange={(event) => {
+                      setEpochs(event.target.value);
+                    }}
+                  />
+                )}
+              </Field>
+            </div>
+          </details>
         </div>
-      </form>
-    </div>
+      </SplitLayout>
+    </form>
   );
 }

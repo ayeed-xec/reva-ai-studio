@@ -76,8 +76,16 @@ describe('backups', () => {
     renderStudio({ plugins, nav: adminConsoleNav, path });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('No successful backup has been recorded yet.');
-    expect(screen.getByText('No backup has succeeded yet.')).toBeInTheDocument();
-    expect(screen.getByText('No backup has run yet.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'No backup has run yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('says_when_backups_ran_but_none_succeeded', async () => {
+    server.use(serveApi('/api/admin/backups', { ...failedBackups, last_success: null, runs: failedBackups.runs.slice(0, 1) }));
+    renderStudio({ plugins, nav: adminConsoleNav, path });
+
+    expect(await screen.findByText('No backup has succeeded yet.')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Recent backup runs' })).toHaveTextContent('Failed');
   });
 
   it('shows_a_failed_second_copy_and_a_removed_archive', async () => {
@@ -100,7 +108,8 @@ describe('backups', () => {
     const main = within(await screen.findByRole('main'));
     await lastBackup();
     expect(main.queryAllByRole('button')).toEqual([]);
-    expect(main.queryAllByRole('link')).toEqual([]);
+    const tabs = main.getByRole('navigation', { name: 'Settings pages' });
+    expect(main.queryAllByRole('link').filter((link) => !tabs.contains(link))).toEqual([]);
   });
 
   it('offers_retry_when_the_backups_cannot_be_loaded', async () => {

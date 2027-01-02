@@ -73,8 +73,8 @@ function AddForm({ candidates, pending, error, onAdd }: AddFormProps) {
   }
 
   return (
-    <form aria-label="Add a teacher" onSubmit={submit} className="flex flex-col gap-3 border-t border-line pt-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+    <form aria-label="Add a teacher" onSubmit={submit} className="flex flex-col gap-4 pt-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Faculty member">
           {(control) => (
             <Select
@@ -120,7 +120,7 @@ function AddForm({ candidates, pending, error, onAdd }: AddFormProps) {
           {error}
         </p>
       )}
-      <div>
+      <div className="flex justify-end">
         <Button type="submit" variant="primary" disabled={person === '' || pending}>
           {pending ? 'Adding' : 'Add to the team'}
         </Button>
@@ -169,8 +169,8 @@ export function TeamPanel({ lab, canManage }: { lab: LabDetail; canManage: boole
         ) : (
           <ul aria-label={`Teaching team of ${lab.title}`} className="flex flex-col divide-y divide-line">
             {lab.team.map((member) => (
-              <li key={member.id} className="flex items-center justify-between gap-3 py-2">
-                <span className="flex items-center gap-2 text-sm text-ink">
+              <li key={member.id} className="flex items-center justify-between gap-3 py-3">
+                <span className="flex items-center flex-wrap gap-x-3 gap-y-1 text-base text-ink">
                   {member.display_name}
                   <Pill tone={member.role === 'lead' ? 'ok' : 'info'}>{roleLabels[member.role]}</Pill>
                   {member.until === null ? null : (

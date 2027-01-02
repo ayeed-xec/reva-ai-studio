@@ -33,7 +33,7 @@ export function RunStatePill({ state }: { state: RunState }) {
 
 export function ClusterNotice() {
   return (
-    <p role="status" className="rounded-box border border-line bg-warn-bg px-3 py-2 text-sm text-warn">
+    <p role="status" className="rounded-box bg-warn-bg px-4 py-3 text-sm text-warn">
       The cluster did not answer, so the states shown are the last ones recorded. They update once the cluster answers
       again.
     </p>

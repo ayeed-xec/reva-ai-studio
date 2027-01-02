@@ -3,16 +3,32 @@ import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
-import { Table } from '../../ui/Table';
+import { Pill } from '../../ui/Pill';
 import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
-import { boardKey, boardQuery, deleteJob, resumeJob, stopJob, type Job, type Window } from './api';
+import { boardKey, boardQuery, deleteJob, isOpenNow, resumeJob, stopJob, type Job, type JobState, type Window } from './api';
 import { JobTable } from './JobTable';
 import { span, WindowStatePill } from './labels';
 
+const order: Record<JobState, number> = { running: 0, waiting: 1, failed: 2, stopped: 3, succeeded: 4 };
+
+function byUrgency(jobs: readonly Job[]) {
+  return [...jobs].sort(
+    (one, other) => order[one.state] - order[other.state] || (one.position ?? 0) - (other.position ?? 0),
+  );
+}
+
+function standing(jobs: readonly Job[]) {
+  const running = jobs.filter((job) => job.state === 'running').length;
+  const waiting = jobs.filter((job) => job.state === 'waiting').length;
+  return running + waiting === 0
+    ? 'Nothing is running or waiting.'
+    : `${String(running)} running, ${String(waiting)} waiting.`;
+}
+
 function ClusterNotice() {
   return (
-    <p role="status" className="rounded-box border border-line bg-warn-bg px-3 py-2 text-sm text-warn">
+    <p role="status" className="rounded-box bg-warn-bg px-4 py-3 text-sm text-warn">
       The cluster did not answer, so the states shown are the last ones recorded. They update once the cluster answers
       again.
     </p>
@@ -23,24 +39,23 @@ function Windows({ windows }: { windows: readonly Window[] }) {
   return (
     <Panel
       title="Whole-GPU time"
+      description="For jobs that need more than one GPU share. Once approved, you can queue them while the time is open, at night or at the weekend."
       actions={<ButtonLink to="/experiments/whole-gpu">Ask for whole-GPU time</ButtonLink>}
     >
       {windows.length === 0 ? (
-        <p className="text-sm text-muted">
-          A job that needs more than one GPU share runs in whole-GPU time, at night or at the weekend, that an administrator approves. You have
-          none yet.
-        </p>
+        <p className="text-sm text-muted">You have not asked for any yet.</p>
       ) : (
-        <Table
-          caption="Your whole-GPU time"
-          rows={windows}
-          rowKey={(window) => window.id}
-          columns={[
-            { header: 'When', cell: (window) => span(window.starts_at, window.ends_at) },
-            { header: 'GPU shares', cell: (window) => String(window.gpu_shares) },
-            { header: 'Decision', cell: (window) => <WindowStatePill state={window.state} /> },
-          ]}
-        />
+        <ul aria-label="Your whole-GPU time" className="flex flex-col divide-y divide-line/70">
+          {windows.map((window) => (
+            <li key={window.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5 last:pb-0">
+              <div className="flex flex-col gap-0.5 text-sm">
+                <span className="font-medium text-ink">{span(window.starts_at, window.ends_at)}</span>
+                <span className="text-muted">{`${String(window.gpu_shares)} GPU shares`}</span>
+              </div>
+              {isOpenNow(window) ? <Pill tone="ok">Open now</Pill> : <WindowStatePill state={window.state} />}
+            </li>
+          ))}
+        </ul>
       )}
     </Panel>
   );
@@ -86,7 +101,7 @@ export default function ExperimentsPage() {
     <>
       <PageHead
         title="Training jobs"
-        subtitle="Queue a training job and it starts when a GPU share is free. It uses your GPU time but needs no booking; a stopped job continues from its last checkpoint."
+        subtitle="Each job starts when a GPU share is free. It uses your GPU time and needs no booking."
         actions={
           <ButtonLink to="/experiments/new" variant="primary">
             Queue a training job
@@ -95,32 +110,31 @@ export default function ExperimentsPage() {
       />
       <QueryStatus query={board} loading="Loading your training jobs" failure="Your training jobs could not be loaded">
         {({ jobs, windows, cluster_reachable }) => (
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-8">
             {cluster_reachable ? null : <ClusterNotice />}
             {jobs.length === 0 ? (
               <EmptyState
                 title="No training jobs yet"
-                detail="Queue a training job with your command. It waits for a free GPU share, runs, and saves checkpoints so it can continue after a stop."
-                action={
-                  <ButtonLink to="/experiments/new" variant="primary">
-                    Queue a training job
-                  </ButtonLink>
-                }
+                detail="Queue a job with the command that starts your training. It can continue from its checkpoints after a stop."
+                action={<ButtonLink to="/experiments/new">Queue a training job</ButtonLink>}
               />
             ) : (
-              <JobTable
-                jobs={jobs}
-                busy={stop.isPending || resume.isPending || remove.isPending}
-                onStop={(job) => {
-                  stop.mutate(job);
-                }}
-                onResume={(job) => {
-                  resume.mutate(job);
-                }}
-                onDelete={(job) => {
-                  remove.mutate(job);
-                }}
-              />
+              <section aria-label="Your jobs" className="flex flex-col gap-3">
+                <p className="text-sm text-muted">{standing(jobs)}</p>
+                <JobTable
+                  jobs={byUrgency(jobs)}
+                  busy={stop.isPending || resume.isPending || remove.isPending}
+                  onStop={(job) => {
+                    stop.mutate(job);
+                  }}
+                  onResume={(job) => {
+                    resume.mutate(job);
+                  }}
+                  onDelete={(job) => {
+                    remove.mutate(job);
+                  }}
+                />
+              </section>
             )}
             <Windows windows={windows} />
           </div>

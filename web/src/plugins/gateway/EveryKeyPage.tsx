@@ -3,9 +3,8 @@ import { useState } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { ReasonDialog } from '../../ui/Dialog';
-import { Field, Select, TextInput } from '../../ui/Field';
+import { Select, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
-import { Panel } from '../../ui/Panel';
 import { Pill, type PillTone } from '../../ui/Pill';
 import { Table } from '../../ui/Table';
 import { formatDate } from '../../ui/formatDate';
@@ -21,6 +20,7 @@ import {
   type AccessKeyState,
   type HeldAccessKey,
 } from './keysApi';
+import { RowAction, TwoLines } from './UsageViews';
 import { tokens } from './usageApi';
 
 type Shown = AccessKeyState | 'any';
@@ -55,6 +55,20 @@ function ending(key: HeldAccessKey) {
   return `Revoked on ${formatDate(key.revoked_at)}${by}${why}`;
 }
 
+const expiryWords: Record<AccessKeyState, string> = { active: 'Until', expired: 'Ended', revoked: 'Was until' };
+
+function holder(key: HeldAccessKey) {
+  const { display_name: name, email, role_name: role, disabled } = key.owner;
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="text-ink">{ownerName(key)}</span>
+      <span className="text-xs text-muted">{role ?? 'No role'}</span>
+      {name !== null && email !== null ? <span className="text-xs break-all text-muted">{email}</span> : null}
+      {disabled ? <span className="text-xs font-medium text-err">Account disabled</span> : null}
+    </span>
+  );
+}
+
 function isState(value: string): value is AccessKeyState {
   return keyStates.some((state) => state === value);
 }
@@ -83,35 +97,31 @@ export default function EveryKeyPage() {
     <>
       <PageHead
         title="Everyone's access keys"
-        subtitle="Every access key in the studio with who holds it and how much it has been used. The keys themselves are never shown: the studio keeps only a fingerprint of each."
+        subtitle="Who holds each key and how much it is used. The keys themselves are never shown."
       />
-      <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
-          <Field label="Show">
-            {(control) => (
-              <Select
-                {...control}
-                value={shown}
-                options={shownOptions}
-                onChange={(event) => {
-                  setShown(isState(event.target.value) ? event.target.value : 'any');
-                }}
-              />
-            )}
-          </Field>
-          <Field label="Find a key or a person">
-            {(control) => (
-              <TextInput
-                {...control}
-                type="search"
-                value={words}
-                onChange={(event) => {
-                  setWords(event.target.value);
-                }}
-              />
-            )}
-          </Field>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="w-full sm:w-48">
+          <Select
+            aria-label="Show"
+            value={shown}
+            options={shownOptions}
+            onChange={(event) => {
+              setShown(isState(event.target.value) ? event.target.value : 'any');
+            }}
+          />
         </div>
+        <div className="w-full sm:w-80">
+          <TextInput
+            aria-label="Find a key or a person"
+            placeholder="Find a key or a person"
+            type="search"
+            value={words}
+            onChange={(event) => {
+              setWords(event.target.value);
+            }}
+          />
+        </div>
+      </div>
         <QueryStatus query={keys} loading="Loading access keys" failure="The access keys could not be loaded">
           {(held) => {
             const rows = held.keys.filter((key) => matches(key, words));
@@ -128,69 +138,75 @@ export default function EveryKeyPage() {
               );
             }
             return (
-              <Panel title="Access keys" flush>
+              <div className="flex flex-col gap-3">
                 <Table
                   caption="Everyone's access keys"
                   rows={rows}
                   rowKey={(key) => key.id}
                   detail={ending}
                   columns={[
-                    { header: 'Key', cell: (key) => <span className="font-medium text-ink">{key.name}</span> },
                     {
-                      header: 'Held by',
+                      header: 'Key',
                       cell: (key) => (
-                        <span className="flex flex-col">
-                          <span className="text-ink">{ownerName(key)}</span>
-                          {key.owner.display_name !== null && key.owner.email !== null ? (
-                            <span className="text-xs text-muted">{key.owner.email}</span>
-                          ) : null}
-                          {key.owner.disabled ? <span className="text-xs text-err">Account disabled</span> : null}
-                        </span>
+                        <TwoLines
+                          main={<span className="font-medium">{key.name}</span>}
+                          more={`Created ${formatDate(key.created_at)}`}
+                        />
                       ),
                     },
-                    { header: 'Role', cell: (key) => key.owner.role_name ?? 'No role' },
-                    { header: 'Created', cell: (key) => formatDate(key.created_at) },
+                    { header: 'Held by', cell: holder },
                     {
                       header: 'Last used',
                       cell: (key) => (key.last_used_at === null ? 'Never used' : formatDate(key.last_used_at)),
                     },
-                    { header: 'Stops working', cell: (key) => formatDate(key.expires_at) },
-                    { header: 'Requests', numeric: true, cell: (key) => tokens(key.usage.requests) },
                     {
                       header: 'Tokens used',
                       numeric: true,
-                      cell: (key) => tokens(key.usage.input_tokens + key.usage.output_tokens),
+                      cell: (key) => (
+                        <TwoLines
+                          main={tokens(key.usage.input_tokens + key.usage.output_tokens)}
+                          more={`${tokens(key.usage.requests)} ${key.usage.requests === 1 ? 'request' : 'requests'}`}
+                        />
+                      ),
                     },
                     {
                       header: 'State',
-                      cell: (key) => <Pill tone={stateTones[key.state]}>{keyStateLabels[key.state]}</Pill>,
+                      cell: (key) => (
+                        <span className="flex flex-col items-start gap-1 max-sm:items-end">
+                          <Pill tone={stateTones[key.state]}>{keyStateLabels[key.state]}</Pill>
+                          <span className="text-xs whitespace-nowrap text-muted">{`${expiryWords[key.state]} ${formatDate(key.expires_at)}`}</span>
+                        </span>
+                      ),
                     },
                     {
-                      header: 'Change',
+                      header: 'Action',
+                      numeric: true,
                       cell: (key) =>
                         key.state === 'active' ? (
-                          <Button
-                            aria-label={`Revoke ${key.name} of ${ownerName(key)}`}
-                            onClick={() => {
-                              setChosen(key);
-                            }}
-                          >
-                            Revoke
-                          </Button>
+                          <RowAction>
+                            <Button
+                              size="sm"
+                              aria-label={`Revoke ${key.name} of ${ownerName(key)}`}
+                              onClick={() => {
+                                setChosen(key);
+                              }}
+                            >
+                              Revoke
+                            </Button>
+                          </RowAction>
                         ) : null,
                     },
                   ]}
                 />
                 {held.truncated ? (
-                  <p className="border-t border-line px-4 py-3 text-sm text-muted">
+                  <p className="text-sm text-muted">
                     Only the newest keys are listed. Choose a kind under Show to narrow the list.
                   </p>
                 ) : null}
-              </Panel>
+              </div>
             );
           }}
         </QueryStatus>
-      </div>
       {chosen === null ? null : (
         <ReasonDialog
           title={`Revoke "${chosen.name}"?`}

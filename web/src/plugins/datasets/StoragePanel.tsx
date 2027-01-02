@@ -28,7 +28,7 @@ function AskForMore({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <form aria-label="Ask for more storage" onSubmit={submit} className="mt-3 flex flex-col gap-3">
+    <form aria-label="Ask for more storage" onSubmit={submit} className="mt-4 flex max-w-xl flex-col gap-5">
       <Field label="Extra storage in GB" hint="On top of what you have now. At most 1000 GB.">
         {(control) => (
           <TextInput
@@ -63,10 +63,10 @@ function AskForMore({ onDone }: { onDone: () => void }) {
         </p>
       )}
       <div className="flex gap-2">
-        <Button type="submit" variant="primary" disabled={ask.isPending}>
+        <Button type="submit" disabled={ask.isPending}>
           {ask.isPending ? 'Sending the request' : 'Send the request'}
         </Button>
-        <Button onClick={onDone}>Cancel</Button>
+        <Button variant="ghost" onClick={onDone}>Cancel</Button>
       </div>
     </form>
   );
@@ -94,7 +94,7 @@ export function StoragePanel({ storage }: { storage: Storage }) {
         )
       }
     >
-      <div className="flex flex-col gap-2 text-sm">
+      <div className="flex flex-col gap-3 text-sm">
         <p>
           You use <strong>{size(storage.used_bytes)}</strong> of <strong>{size(storage.limit_bytes)}</strong>.
           {storage.extra_gib > 0 ? ` That includes ${String(storage.extra_gib)} GB an administrator added.` : ''}

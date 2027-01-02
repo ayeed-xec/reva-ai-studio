@@ -251,7 +251,7 @@ async fn follow_turn(
         return Ok((None, None));
     };
     let now = state.clock.now();
-    let notebook = shared.notebook(lab, now).await?;
+    let notebook = shared.notebook_for(caller, lab, now).await?;
     let RunsOn::Either { memory_mib } = notebook.runs_on else {
         return Ok((None, None));
     };

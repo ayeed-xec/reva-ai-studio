@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use studio_db::DbError;
 use studio_db::jobs::{JobId, NewJob};
 use studio_plugin::events::{Decision, DecisionKind};
-use studio_plugin::{Job, JobHandler, PluginState, UserId};
+use studio_plugin::{Job, JobHandler, PluginState, UserId, studio_date_time};
 use time::{Duration, OffsetDateTime};
 
 use crate::directory::Directory;
@@ -63,7 +63,7 @@ fn tell(state: &PluginState, change: &Moved) {
             "Your GPU turn starts soon",
             format!(
                 "Your GPU turn starts at {}. Save your work: the same notebook switches to GPU with your files kept and variables cleared.",
-                change.starts_at
+                studio_date_time(change.starts_at)
             ),
         ),
         Step::Miss => (

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { courseOrder } from '../../shell/programme';
 import { Kpi, KpiRow } from '../../ui/Kpi';
 import type { PillTone } from '../../ui/Pill';
 import { ErrorState, LoadingState } from '../../ui/states';
@@ -7,6 +8,7 @@ import { WarningLine } from '../../ui/WarningLine';
 import { hoursAndMinutes, plural, urgencyOf, when } from './format';
 import { homeQueries, type Schemas } from './homeQueries';
 import { TaskCard, type TaskItem, type TaskSummary } from './TaskCard';
+import { toReview } from './toReview';
 
 const shown = 3;
 
@@ -283,17 +285,17 @@ export function GradingCard() {
       title="Work to grade"
       query={query}
       summarize={({ assignments }): TaskSummary => {
-        const waiting = assignments.filter((assignment) => assignment.waiting > 0).sort(byTime((row) => row.due_at));
-        const total = waiting.reduce((sum, assignment) => sum + assignment.waiting, 0);
+        const waiting = assignments.filter((assignment) => toReview(assignment) > 0).sort(byTime((row) => row.due_at));
+        const total = waiting.reduce((sum, assignment) => sum + toReview(assignment), 0);
         return {
           tone: total === 0 ? 'ok' : 'warn',
-          status: total === 0 ? 'All graded' : `${count(total)} to grade`,
+          status: total === 0 ? 'All graded' : `${count(total)} to review`,
           headline:
             total === 0 ? 'Nothing is waiting for a grade.' : `${plural(total, 'submission is', 'submissions are')} waiting for you.`,
           items: first(waiting).map((assignment) => ({
             key: assignment.assignment_id,
             label: assignment.title,
-            meta: `${count(assignment.waiting)} waiting · due ${when(assignment.due_at)}`,
+            meta: `${count(toReview(assignment))} to review · due ${when(assignment.due_at)}`,
             to: `/grading/review/${assignment.assignment_id}`,
           })),
           action: { label: 'Open grading', to: '/grading/review' },
@@ -419,6 +421,7 @@ function labItem(lab: Schemas['AssignedLab'], now: number): TaskItem {
     label: lab.title,
     meta: `Due ${when(lab.due_at)} · ${lab.batch_name}`,
     to: `/labs/${lab.assignment_id}`,
+    lab: lab.lab_id,
     ...urgencyFlags[urgencyOf(lab.due_at, now)],
   };
 }
@@ -438,7 +441,7 @@ export function MyLabsCard() {
       query={query}
       summarize={({ labs }): TaskSummary => {
         const now = Date.now();
-        const todo = labs.filter((lab) => lab.status === 'not_started').sort(byTime((lab) => lab.due_at));
+        const todo = labs.filter((lab) => lab.status === 'not_started').sort(courseOrder);
         const late = todo.filter((lab) => urgencyOf(lab.due_at, now) === 'late').length;
         if (labs.length === 0) {
           return {

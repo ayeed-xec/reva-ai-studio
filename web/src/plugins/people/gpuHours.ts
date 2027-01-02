@@ -1,7 +1,8 @@
 import type { PillTone } from '../../ui/Pill';
 import type { ComputeRequest } from './api';
+import { fromStudioInput, STUDIO_TIME_ZONE, studioDate, studioDayAfter } from '../../ui/formatDate';
 
-const dateFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const dateFormat = new Intl.DateTimeFormat('en-IN', { timeZone: STUDIO_TIME_ZONE, day: 'numeric', month: 'short', year: 'numeric' });
 const DEFAULT_EXPIRY_DAYS = 90;
 
 export function hoursLeft(minutes: number): string {
@@ -25,20 +26,12 @@ export function shareName(gb: number): string {
   return `GPU share (${String(gb)} GB)`;
 }
 
-export function dateInputValue(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${String(date.getFullYear())}-${month}-${day}`;
-}
-
 export function defaultExpiry(): string {
-  const date = new Date();
-  date.setDate(date.getDate() + DEFAULT_EXPIRY_DAYS);
-  return dateInputValue(date);
+  return studioDayAfter(studioDate(Date.now()), DEFAULT_EXPIRY_DAYS);
 }
 
 export function endOfDay(value: string): string {
-  return new Date(`${value}T23:59`).toISOString();
+  return fromStudioInput(`${value}T23:59`);
 }
 
 export function isOpen(request: ComputeRequest): boolean {

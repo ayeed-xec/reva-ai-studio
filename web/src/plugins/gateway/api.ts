@@ -258,3 +258,9 @@ export async function ask(model: string, prompt: string, { onStart, onText, sign
     }
   }
 }
+
+export const labChoicesQuery = queryOptions({
+  queryKey: ['gateway', 'lab-choices'],
+  queryFn: async () =>
+    (await answerOf(studioApi.GET('/api/labs/labs'))).labs.map(({ slug, title }) => ({ slug, title })),
+});

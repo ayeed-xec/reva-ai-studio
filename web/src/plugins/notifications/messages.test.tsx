@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import type { ShellNav } from "../../api/client";
@@ -69,6 +69,39 @@ describe("in-app messages", () => {
     );
 
     expect(marked).toBe(id);
+  });
+
+  it("marks every unread message and opens the page a message is about", async () => {
+    const marked: string[] = [];
+    const [first] = inbox.messages;
+    server.use(
+      serveApi("/api/notifications/inbox", {
+        ...inbox,
+        messages: [
+          { ...first, id: "0190c4a2-5555-7000-8000-0000000000ab", topic: "teaching.new_lab" },
+          { ...first, id },
+        ],
+        unread: 2,
+      }),
+      http.post("*/api/notifications/inbox/:id/read", ({ params }) => {
+        marked.push(String(params.id));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { user } = renderStudio({
+      plugins,
+      nav: {
+        ...nav,
+        sections: [...nav.sections, { title: "Learn", entries: [{ plugin: "labs", path: "/labs", label: "My labs" }] }],
+      },
+      path: "/messages",
+    });
+
+    expect(await screen.findByRole("link", { name: "Open my labs" })).toHaveAttribute("href", "/labs");
+    await user.click(screen.getByRole("button", { name: "Mark all as read" }));
+    await waitFor(() => {
+      expect(marked).toHaveLength(2);
+    });
   });
 
   it("says when there are no messages", async () => {

@@ -3,7 +3,6 @@ import { useState } from "react";
 import { QueryStatus } from "../../shell/QueryStatus";
 import { AreaChart, type ChartTone } from "../../ui/AreaChart";
 import { measured, summarise, type Sample } from "../../ui/chartGeometry";
-import { Kpi, KpiRow } from "../../ui/Kpi";
 import { Panel } from "../../ui/Panel";
 import { Segmented } from "../../ui/Segmented";
 import {
@@ -30,6 +29,14 @@ const swatches: Record<ChartTone, string> = {
   ok: "bg-ok",
   warn: "bg-warn",
   err: "bg-err",
+};
+
+const inks: Record<ChartTone, string> = {
+  brand: "text-brand",
+  info: "text-info",
+  ok: "text-ok",
+  warn: "text-warn",
+  err: "text-err",
 };
 
 const unitTitle = deviceTitle;
@@ -65,7 +72,17 @@ function fleetFigures(units: readonly UnitSeries[], cluster: ClusterSeries) {
   };
 }
 
-function FleetKpis({
+function Figure({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className="text-md font-medium text-ink tabular-nums">{value}</dd>
+      <dd className="text-xs text-muted">{detail}</dd>
+    </div>
+  );
+}
+
+function FleetFigures({
   units,
   cluster,
   range,
@@ -77,28 +94,28 @@ function FleetKpis({
   const figures = fleetFigures(units, cluster);
   const span = spans[range];
   return (
-    <KpiRow>
-      <Kpi
+    <dl className="grid grid-cols-2 gap-x-8 gap-y-5 lg:grid-cols-4">
+      <Figure
         label="Average activity"
         value={reading(figures.meanUtilisation, percent)}
         detail={`Average over ${span}`}
       />
-      <Kpi
+      <Figure
         label="Peak temperature"
         value={reading(figures.peakTemperature, celsius)}
         detail={`Hottest reading over ${span}`}
       />
-      <Kpi
+      <Figure
         label="Total power"
         value={reading(figures.totalPower, watts)}
         detail="Latest, one draw per GPU"
       />
-      <Kpi
+      <Figure
         label="GPU memory now"
         value={reading(figures.memoryInUse, gibibytes)}
         detail="Latest, reserved memory included"
       />
-    </KpiRow>
+    </dl>
   );
 }
 
@@ -146,12 +163,14 @@ function Spark({
           {reading(latestOf(series), format)}
         </span>
       </div>
-      <AreaChart
+      <div className={inks[tone]}>
+        <AreaChart
         compact
         label={`${name} of ${unit}`}
         layers={[{ name, series, tone, format, fit }]}
         {...window}
       />
+      </div>
     </div>
   );
 }
@@ -164,14 +183,25 @@ function shareOf(used: readonly Sample[], total: readonly Sample[]): Sample[] {
   });
 }
 
+function MemoryReading({ cluster, range }: { cluster: ClusterSeries; range: HistoryRange }) {
+  const memory = summarise(shareOf(cluster.gpu_memory_used_bytes, cluster.gpu_memory_total_bytes));
+  return (
+    <p className="max-w-[90ch] text-base text-text">
+      {memory === null
+        ? `There are no GPU memory readings for ${spans[range]}.`
+        : `GPU memory in use was ${percent(memory.latest)} at the latest reading, and between ${percent(memory.min)} and ${percent(memory.max)} over ${spans[range]}.`}
+    </p>
+  );
+}
+
 function ClusterCharts({ cluster, window }: { cluster: ClusterSeries; window: ChartWindow }) {
   return (
     <article
       aria-label="Cluster history"
-      className="flex flex-col gap-3 rounded-box border border-line bg-bg p-4"
+      className="flex min-w-0 flex-col gap-4"
     >
-      <header className="flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-ink">Whole cluster</h3>
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-base font-medium text-ink">Whole cluster</h3>
         <Legend
           items={[
             { name: "GPU memory in use", tone: "info" },
@@ -179,7 +209,8 @@ function ClusterCharts({ cluster, window }: { cluster: ClusterSeries; window: Ch
           ]}
         />
       </header>
-      <AreaChart
+      <div className="text-info">
+        <AreaChart
         label="Share of GPU memory in use and CPU busy across the cluster"
         layers={[
           {
@@ -199,6 +230,7 @@ function ClusterCharts({ cluster, window }: { cluster: ClusterSeries; window: Ch
         ]}
         {...window}
       />
+      </div>
       <div className="grid grid-cols-2 gap-4">
         <Spark
           name="GPU memory in use"
@@ -228,10 +260,10 @@ function UnitCard({ unit, window }: { unit: UnitSeries; window: ChartWindow }) {
   return (
     <article
       aria-label={`${title} history`}
-      className="flex flex-col gap-3 rounded-box border border-line bg-bg p-4"
+      className="flex min-w-0 flex-col gap-4 rounded-lg bg-bg p-5 shadow-cell"
     >
-      <header className="flex items-baseline justify-between gap-2">
-        <h3 className="font-mono text-sm font-semibold text-ink">{title}</h3>
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-base font-medium text-ink">{title}</h3>
         <Legend
           items={[
             { name: "Activity", tone: "brand" },
@@ -239,7 +271,8 @@ function UnitCard({ unit, window }: { unit: UnitSeries; window: ChartWindow }) {
           ]}
         />
       </header>
-      <AreaChart
+      <div className="text-brand">
+        <AreaChart
         label={`Activity over memory used on ${title}`}
         layers={[
           {
@@ -258,6 +291,7 @@ function UnitCard({ unit, window }: { unit: UnitSeries; window: ChartWindow }) {
         ]}
         {...window}
       />
+      </div>
       <div className="grid grid-cols-2 gap-4">
         <Spark
           name="Temperature"
@@ -284,7 +318,12 @@ function UnitCard({ unit, window }: { unit: UnitSeries; window: ChartWindow }) {
 
 function History({ board }: { board: HistoryBoard }) {
   if (board.units.length === 0) {
-    return <p className="text-sm text-muted">No GPUs are being watched, so there is no history.</p>;
+    return (
+      <div className="flex flex-col gap-4">
+        <ProblemNotice problem={board.problem} />
+        <p className="text-sm text-muted">No GPUs are being watched, so there is no history.</p>
+      </div>
+    );
   }
   const window: ChartWindow = {
     start: Date.parse(board.start) / 1000,
@@ -294,13 +333,19 @@ function History({ board }: { board: HistoryBoard }) {
   return (
     <div className="flex flex-col gap-4">
       <ProblemNotice problem={board.problem} />
-      <FleetKpis units={board.units} cluster={board.cluster} range={board.range} />
+      <MemoryReading cluster={board.cluster} range={board.range} />
       <ClusterCharts cluster={board.cluster} window={window} />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-4">
-        {board.units.map((unit) => (
-          <UnitCard key={unitTitle(unit)} unit={unit} window={window} />
-        ))}
-      </div>
+      <details>
+        <summary className="cursor-pointer py-1 text-sm font-medium text-ink">Show each GPU, temperature and power</summary>
+        <div className="flex flex-col gap-4 pt-4">
+          <FleetFigures units={board.units} cluster={board.cluster} range={board.range} />
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))] gap-4">
+            {board.units.map((unit) => (
+              <UnitCard key={unitTitle(unit)} unit={unit} window={window} />
+            ))}
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

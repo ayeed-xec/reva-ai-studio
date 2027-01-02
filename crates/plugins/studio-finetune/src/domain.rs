@@ -260,5 +260,5 @@ pub(crate) enum Metric {
 }
 
 fn clock(at: &OffsetDateTime) -> String {
-    format!("{:02}:{:02} UTC on {}", at.hour(), at.minute(), at.date())
+    studio_plugin::studio_date_time(*at)
 }

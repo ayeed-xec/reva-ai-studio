@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { ButtonLink } from '../../ui/Button';
 import { PageHead } from '../../ui/PageHead';
-import { Table } from '../../ui/Table';
+import { formatDateTime } from '../../ui/formatDate';
 import { EmptyState } from '../../ui/states';
 import { waitingQuery, type WaitingList } from './api';
 
@@ -28,32 +28,32 @@ export default function WaitingJobsPage() {
     <>
       <PageHead
         title="Training queue"
-        subtitle="Researchers' training jobs start in the order they were queued, as soon as enough GPU shares are free. GPU shares booked for sessions or used by research models are never given to a waiting job."
+        subtitle="Jobs start in the order they were queued. GPU shares that are booked or used by research models are never given to a waiting job."
       />
       <QueryStatus query={waiting} loading="Loading the waiting jobs" failure="The waiting jobs could not be loaded">
         {(list) =>
           list.jobs.length === 0 ? (
             <EmptyState
               title="No training jobs are waiting"
-              detail="Every queued job has its GPU shares. New jobs appear here while they wait; meanwhile you can review whole-GPU time requests."
+              detail="Every queued job has its GPU shares."
               action={<ButtonLink to="/admin/requests">Review whole-GPU time requests</ButtonLink>}
             />
           ) : (
-            <>
-              <p className="mb-3 text-sm text-muted">{poolSummary(list)}</p>
-              <Table
-                caption="Training jobs waiting for GPU shares"
-                rows={list.jobs}
-                rowKey={(job) => job.id}
-                columns={[
-                  { header: 'Place in line', cell: (job) => String(job.position) },
-                  { header: 'Job', cell: (job) => <span className="font-medium text-ink">{job.name}</span> },
-                  { header: 'Researcher', cell: (job) => job.researcher },
-                  { header: 'GPU shares', cell: (job) => `${String(job.gpu_shares)} × 48 GB` },
-                  { header: 'Why it waits', cell: (job) => job.reason },
-                ]}
-              />
-            </>
+            <div className="flex flex-col gap-4">
+              <p className="text-base text-text">{poolSummary(list)}</p>
+              <ol aria-label="Training jobs waiting for GPU shares" className="flex flex-col divide-y divide-line/70 rounded-lg bg-bg px-6 shadow-cell">
+                {list.jobs.map((job) => (
+                  <li key={job.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4">
+                    <div className="flex min-w-0 max-w-[68ch] flex-col gap-1">
+                      <p className="text-base font-medium text-ink">{`${String(job.position)}. ${job.name}`}</p>
+                      <p className="text-sm text-text">{job.reason}</p>
+                      <p className="text-xs text-muted">{`${job.researcher}, waiting since ${formatDateTime(job.queued_at)}`}</p>
+                    </div>
+                    <span className="text-sm font-medium whitespace-nowrap text-ink">{`${String(job.gpu_shares)} × 48 GB`}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
           )
         }
       </QueryStatus>

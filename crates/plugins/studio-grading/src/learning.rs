@@ -29,6 +29,12 @@ pub async fn submit(
     notebook: Vec<u8>,
 ) -> Result<SubmissionId, Error> {
     let assignment = visible(state, ports, student, id).await?;
+    if !batches_of(ports, student)
+        .await?
+        .contains(&assignment.batch)
+    {
+        return Err(Error::NoSuchAssignment);
+    }
     cleared_notebook(&notebook)?;
     let due_at = extension_of(state, student, id)
         .await?
@@ -143,13 +149,7 @@ async fn visible_to(
     ports: &GradingPorts,
     student: UserId,
 ) -> Result<Vec<Assignment>, Error> {
-    let batches: Vec<Uuid> = ports
-        .roster
-        .batches_of(PersonId::from_uuid(student.as_uuid()))
-        .await?
-        .into_iter()
-        .map(BatchId::as_uuid)
-        .collect();
+    let batches = batches_of(ports, student).await?;
     Ok(store::visible_assignments(state.db.pool(), student, &batches).await?)
 }
 
@@ -162,4 +162,14 @@ async fn extension_of(
         .await?
         .into_iter()
         .find(|extension| extension.assignment == id))
+}
+
+async fn batches_of(ports: &GradingPorts, student: UserId) -> Result<Vec<Uuid>, Error> {
+    Ok(ports
+        .roster
+        .batches_of(PersonId::from_uuid(student.as_uuid()))
+        .await?
+        .into_iter()
+        .map(BatchId::as_uuid)
+        .collect())
 }

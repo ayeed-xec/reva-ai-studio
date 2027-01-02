@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { AreaChart, type ChartTone } from '../../ui/AreaChart';
 import { Button } from '../../ui/Button';
+import { Icon } from '../../ui/Icon';
 import { useToasts } from '../../ui/toasts';
 import { savePng, saveText, standaloneSvg } from './downloads';
 import { Prediction } from './Prediction';
@@ -30,17 +31,18 @@ type HastElement = NonNullable<ExtraProps['node']>;
 const tones: readonly ChartTone[] = ['brand', 'info', 'ok', 'warn'];
 
 const calloutTone: Record<CalloutKind, string> = {
-  definition: 'border-info bg-info-bg',
-  theorem: 'border-brand bg-tint',
-  example: 'border-ok bg-ok-bg',
-  warning: 'border-warn bg-warn-bg',
-  'key-idea': 'border-action bg-tint',
+  definition: 'bg-info-bg',
+  theorem: 'bg-tint',
+  example: 'bg-ok-bg',
+  warning: 'bg-warn-bg',
+  'key-idea': 'bg-tint',
 };
 
 function SvgDownloads({ name, svg, children }: { name: string; svg: () => SVGSVGElement | null; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap gap-2">
       <Button
+        size="sm"
         onClick={() => {
           const element = svg();
           if (element !== null) {
@@ -51,6 +53,7 @@ function SvgDownloads({ name, svg, children }: { name: string; svg: () => SVGSVG
         Download SVG
       </Button>
       <Button
+        size="sm"
         onClick={() => {
           const element = svg();
           if (element !== null) {
@@ -68,11 +71,14 @@ function SvgDownloads({ name, svg, children }: { name: string; svg: () => SVGSVG
 function CodeBlock({ language, source, children }: { language: string; source: string; children: ReactNode }) {
   const show = useToasts((state) => state.show);
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted">{language === '' ? 'Code' : language}</span>
-        <Button
+    <div className="overflow-hidden rounded-lg bg-side">
+      <div className="flex items-center justify-between gap-2 pt-2 pr-2 pl-5">
+        <span className="text-sm text-muted">{language === '' ? 'Code' : language}</span>
+        <button
+          type="button"
           aria-label="Copy the code"
+          title="Copy the code"
+          className="flex size-9 items-center justify-center rounded-pill text-muted hover:bg-line hover:text-ink"
           onClick={() => {
             navigator.clipboard.writeText(source).then(
               () => {
@@ -84,12 +90,10 @@ function CodeBlock({ language, source, children }: { language: string; source: s
             );
           }}
         >
-          Copy
-        </Button>
+          <Icon name="copy" size={16} />
+        </button>
       </div>
-      <pre className="textbook-code overflow-x-auto rounded-box border border-line bg-side p-3 font-mono text-xs text-ink">
-        {children}
-      </pre>
+      <pre className="textbook-code overflow-x-auto px-5 pt-1 pb-5 font-mono text-sm text-ink">{children}</pre>
     </div>
   );
 }
@@ -123,12 +127,12 @@ function Diagram({ source }: { source: string }) {
 
   return (
     <figure className="flex flex-col gap-2">
-      <div ref={holder} role="img" aria-label="Diagram" className="overflow-x-auto rounded-box border border-line bg-bg p-2" />
+      <div ref={holder} role="img" aria-label="Diagram" className="overflow-x-auto rounded-lg bg-bg p-4 shadow-cell" />
       {state === 'drawing' ? <p className="text-xs text-muted">Drawing the diagram</p> : null}
       {state === 'failed' ? (
         <>
           <p className="text-xs text-err">This diagram could not be drawn. Its source is below.</p>
-          <pre className="overflow-x-auto rounded-box border border-line bg-side p-3 font-mono text-xs text-ink">{source}</pre>
+          <pre className="overflow-x-auto rounded-box bg-side p-4 font-mono text-xs text-ink">{source}</pre>
         </>
       ) : null}
       {state === 'drawn' ? <SvgDownloads name="diagram" svg={() => holder.current?.querySelector('svg') ?? null} /> : null}
@@ -159,6 +163,7 @@ function Chart({ spec }: { spec: ChartSpec }) {
       </div>
       <SvgDownloads name="chart" svg={() => holder.current?.querySelector('svg') ?? null}>
         <Button
+        size="sm"
           onClick={() => {
             saveText('chart.csv', seriesCsv(spec), 'text/csv');
           }}
@@ -172,8 +177,8 @@ function Chart({ spec }: { spec: ChartSpec }) {
 
 function Callout({ kind, children }: { kind: CalloutKind; children: ReactNode }) {
   return (
-    <aside aria-label={calloutKinds[kind]} className={`flex flex-col gap-1 rounded-box border-l-4 p-3 ${calloutTone[kind]}`}>
-      <p className="text-xs font-semibold tracking-wide text-ink uppercase">{calloutKinds[kind]}</p>
+    <aside aria-label={calloutKinds[kind]} className={`flex flex-col gap-1 rounded-box p-5 ${calloutTone[kind]}`}>
+      <p className="text-sm font-medium text-ink">{calloutKinds[kind]}</p>
       {children}
     </aside>
   );
@@ -187,6 +192,7 @@ function Table({ node, children }: { node: HastElement | undefined; children: Re
       </div>
       {node === undefined ? null : (
         <Button
+        size="sm"
           onClick={() => {
             saveText('table.csv', tableCsv(node), 'text/csv');
           }}
@@ -262,7 +268,7 @@ export function Answer({ text, complete }: { text: string; complete: boolean }) 
   }, [math]);
 
   return (
-    <div className="textbook flex flex-col gap-2 text-sm text-text">
+    <div className="textbook story flex flex-col gap-3 text-text">
       <Markdown
         skipHtml
         remarkPlugins={[remarkGfm, remarkMath]}

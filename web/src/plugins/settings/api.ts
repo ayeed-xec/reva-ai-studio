@@ -117,11 +117,20 @@ export function formatMoment(at: string): string {
   return formatDateTime(at);
 }
 
-export const originLabels: Record<Origin, string> = {
-  file: "From the server configuration file",
-  studio: "Saved in the studio",
-  missing: "Not set",
-};
+export function originNote(
+  from: Origin,
+  saved: ConnectionCard["saved"],
+): string {
+  if (from === "file") {
+    return "From the server configuration file. Ask IT to change it there, or save a value here.";
+  }
+  if (from === "missing") {
+    return "Nothing is saved yet.";
+  }
+  return saved === null
+    ? "Saved in the studio."
+    : `Saved by ${saved.saved_by} on ${formatMoment(saved.saved_at)}.`;
+}
 
 export const featuresQuery = queryOptions({
   queryKey: ["settings", "features"],

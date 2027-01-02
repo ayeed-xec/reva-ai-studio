@@ -96,7 +96,7 @@ describe('role homes', () => {
     expect(within(alerts).getByText('GPU running hot')).toBeInTheDocument();
     expect(within(alerts).getByText('A pod keeps restarting.')).toBeInTheDocument();
     expect(screen.getByText('2 warnings: GPU running hot on worker-2 GPU 0 and 1 more')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '→ Open alerts' })).toHaveAttribute('href', '/admin/monitoring#alerts');
+    expect(screen.getByRole('link', { name: 'Open alerts' })).toHaveAttribute('href', '/admin/monitoring#alerts');
     const gpus = await card('GPUs right now');
     expect(await within(gpus).findByText('3 of 6 in use (2 serving models) · 3 free')).toBeInTheDocument();
     expect(await card('Connections')).toBeInTheDocument();
@@ -147,7 +147,7 @@ describe('role homes', () => {
     const guide = await card('Set up a class');
     expect(await within(guide).findByText('4 of 6 done')).toBeInTheDocument();
     const steps = within(guide).getAllByRole('listitem');
-    expect(steps.map((step) => step.querySelector('span.font-semibold')?.textContent)).toEqual([
+    expect(steps.map((step) => step.querySelector('[data-step]')?.textContent)).toEqual([
       'Add people (done)',
       'Create a batch (done)',
       'Import students (done)',
@@ -199,7 +199,7 @@ describe('role homes', () => {
 
     const warning = await screen.findByText(/Email is not set up, so nobody receives email notifications/);
     expect(warning).toHaveTextContent('Ask IT to set it up in the server configuration file');
-    expect(screen.getByRole('link', { name: '→ See sent notifications' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'See sent notifications' })).toHaveAttribute(
       'href',
       '/admin/notifications/deliveries',
     );
@@ -219,8 +219,8 @@ describe('role homes', () => {
     server.use(serveApi('/api/admin/backups', { state, warning, last_success: null, runs: [] }));
     renderStudio({ plugins, nav: backupAdminNav });
 
-    expect(await screen.findByText(`1 warning: ${warning}`)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '→ Open backups' })).toHaveAttribute('href', '/admin/backups');
+    expect(await screen.findByText(warning)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open backups' })).toHaveAttribute('href', '/admin/backups');
   });
 
   it('says_nothing_about_backups_to_an_admin_when_last_nights_ran', async () => {
@@ -228,7 +228,7 @@ describe('role homes', () => {
     renderStudio({ plugins, nav: backupAdminNav });
 
     await card('Set up a class');
-    expect(screen.queryByRole('link', { name: '→ Open backups' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open backups' })).not.toBeInTheDocument();
   });
 
   it('does_not_ask_about_backups_for_an_admin_who_may_not_see_them', async () => {
@@ -287,7 +287,7 @@ describe('role homes', () => {
     renderStudio({ plugins, nav: facultyNav });
 
     const grading = await card('Work to grade');
-    expect(await within(grading).findByText('12 submissions are waiting for you.')).toBeInTheDocument();
+    expect(await within(grading).findByText('40 submissions are waiting for you.')).toBeInTheDocument();
     expect(within(grading).getByRole('link', { name: /Linear regression/ })).toHaveAttribute('href', '/grading/review/g1');
     const drafts = await card('Labs to publish');
     expect(await within(drafts).findByRole('link', { name: /Image classifier/ })).toHaveAttribute('href', '/teaching/labs/l2');
@@ -302,8 +302,8 @@ describe('role homes', () => {
       'href',
       '/teaching/class-sessions/c1/live',
     );
-    expect(await within(hero).findByText('12')).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Quick links' })).toBeInTheDocument();
+    expect(await within(hero).findByText('40')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Quick links' })).not.toBeInTheDocument();
   });
 
   it('shows_a_student_their_labs_with_due_dates_but_no_gpu_time_request', async () => {
@@ -339,9 +339,7 @@ describe('role homes', () => {
     expect(lab).toHaveAttribute('href', '/labs/a1');
     expect(within(lab).getByText('Due soon')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'My GPU time' })).not.toBeInTheDocument();
-    const guide = await card('Do your next lab: Linear regression');
-    expect(within(guide).getByRole('link', { name: 'Open the lab' })).toHaveAttribute('href', '/labs/a1');
-    expect(within(guide).getByRole('link', { name: 'Submit your work' })).toHaveAttribute('href', '/grading/assignments/a1');
+    expect(screen.queryByRole('navigation', { name: 'Quick links' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Work to grade' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Requests to approve' })).not.toBeInTheDocument();
     const hero = await card('Your next lab');

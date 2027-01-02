@@ -2,13 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { QueryStatus } from '../../shell/QueryStatus';
+import { useWorkspace } from '../../shell/workspace';
 import { useRights } from '../../shell/useRights';
 import { Button, ButtonLink } from '../../ui/Button';
 import { ConfirmButton } from '../../ui/Dialog';
 import { Field, Select, TextArea, TextInput } from '../../ui/Field';
+import { Meter } from '../../ui/Meter';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
 import { Pill } from '../../ui/Pill';
+import { SplitLayout } from '../../ui/SplitLayout';
 import { useToasts } from '../../ui/toasts';
 import {
   askToShare,
@@ -31,14 +34,13 @@ import {
   type Booking,
   type ModelDetail,
   type ModelRequest,
+  type Progress,
   type RequestDraft,
 } from './api';
+import { Facts } from './Facts';
+import { fileInput } from './fileInput';
 import { ModelStatePill } from './ModelState';
 import { formatDateTime } from '../../ui/formatDate';
-
-function when(text: string) {
-  return formatDateTime(text);
-}
 
 function useRefresh() {
   const queryClient = useQueryClient();
@@ -50,28 +52,30 @@ function Checks({ model }: { model: ModelDetail }) {
     return null;
   }
   return (
-    <Panel title="Checks">
-      <ul className="flex flex-col gap-2 text-sm">
+    <section aria-label="Checks" className="flex flex-col gap-3">
+      <h2 className="text-base font-medium text-ink">Checks</h2>
+      <ul className="flex flex-col gap-3 text-sm">
         {model.checks.map((check) => (
-          <li key={check.label} className="flex items-start gap-2">
-            <Pill tone={check.ok ? 'ok' : 'err'}>{check.ok ? 'Passed' : 'Failed'}</Pill>
-            <span>
-              <span className="font-medium text-ink">{check.label}. </span>
-              <span className="text-muted">{check.detail}</span>
+          <li key={check.label} className="flex flex-col gap-0.5">
+            <span className="flex items-center justify-between gap-3 font-medium text-ink">
+              {check.label}
+              <Pill tone={check.ok ? 'ok' : 'err'}>{check.ok ? 'Passed' : 'Failed'}</Pill>
             </span>
+            <span className="text-muted">{check.detail}</span>
           </li>
         ))}
       </ul>
-    </Panel>
+    </section>
   );
 }
 
 function ResumeUpload({ model }: { model: ModelDetail }) {
   const [files, setFiles] = useState<File[]>([]);
+  const [progress, setProgress] = useState<Progress | null>(null);
   const refresh = useRefresh();
   const show = useToasts((state) => state.show);
   const send = useMutation({
-    mutationFn: () => sendFiles(model.id, chosenFiles(files), () => undefined),
+    mutationFn: () => sendFiles(model.id, chosenFiles(files), setProgress),
     onSuccess: async () => {
       show('The files are in and were checked.', 'ok');
       await refresh();
@@ -84,23 +88,30 @@ function ResumeUpload({ model }: { model: ModelDetail }) {
   const missing = model.files.filter((file) => file.received < file.bytes);
   return (
     <Panel title="Finish the upload">
-      <div className="flex flex-col gap-2 text-sm">
+      <div className="flex flex-col gap-4 text-sm">
         <p className="text-muted">
-          {`${String(missing.length)} files are not complete. Choose the same files again; the upload carries on where each one stopped.`}
+          {`${missing.length === 1 ? '1 file is' : `${String(missing.length)} files are`} not complete. Choose the same files again; the upload carries on where each one stopped.`}
         </p>
         <input
           type="file"
           multiple
           aria-label="Model files"
-          className="text-sm"
+          className={fileInput}
           onChange={(event) => {
             setFiles(Array.from(event.target.files ?? []));
           }}
         />
+        {progress === null || !send.isPending ? null : (
+          <div className="flex items-center gap-2 text-muted">
+            <Meter label="Upload progress" value={progress.sent} max={Math.max(progress.total, 1)} />
+            {`${size(progress.sent)} of ${size(progress.total)} sent`}
+          </div>
+        )}
         <div>
           <Button
             variant="primary"
-            disabled={send.isPending || files.length === 0}
+            busy={send.isPending}
+            disabled={files.length === 0}
             onClick={() => {
               send.mutate();
             }}
@@ -119,14 +130,11 @@ function Playground({ model }: { model: ModelDetail }) {
   const ask = useMutation({
     mutationFn: () => tryModel(model.served_name, prompt),
     onSuccess: setAnswer,
-    onError: (error) => {
-      setAnswer(error.message);
-    },
   });
   return (
     <form
       aria-label="Try the model"
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-4"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         ask.mutate();
@@ -149,8 +157,13 @@ function Playground({ model }: { model: ModelDetail }) {
           {ask.isPending ? 'Waiting for the answer' : 'Send'}
         </Button>
       </div>
-      {answer === '' ? null : (
-        <p aria-live="polite" className="whitespace-pre-wrap rounded-box border border-line bg-side p-3 text-sm">
+      {ask.error === null ? null : (
+        <p role="alert" className="text-sm font-medium text-err">
+          {ask.error.message}
+        </p>
+      )}
+      {answer === '' || ask.error !== null ? null : (
+        <p aria-live="polite" className="whitespace-pre-wrap rounded-lg bg-side p-4 text-sm">
           {answer}
         </p>
       )}
@@ -165,15 +178,13 @@ function Reach({ model }: { model: ModelDetail }) {
       <p className="text-muted">
         Only you can call it, with your signed-in session or one of your access keys, until the booking ends.
       </p>
-      <p>
-        <span className="font-medium text-ink">Address: </span>
-        <span className="font-mono">{`${address}/api/gateway/v1`}</span>
-        <span className="font-medium text-ink"> Model: </span>
-        <span className="font-mono">{model.served_name}</span>
+      <p className="flex flex-col gap-1">
+        <span className="text-muted">Address</span>
+        <span className="font-mono break-all">{`${address}/api/gateway/v1`}</span>
       </p>
       <details>
         <summary className="cursor-pointer text-action">Use it from a notebook</summary>
-        <pre className="mt-2 overflow-x-auto rounded-box border border-line bg-side p-3 font-mono text-xs">
+        <pre className="mt-2 overflow-x-auto rounded-lg bg-side p-4 font-mono text-xs">
           {notebookExample(address, model.served_name)}
         </pre>
       </details>
@@ -187,6 +198,7 @@ function TestPanel({ model, bookings }: { model: ModelDetail; bookings: readonly
   const refresh = useRefresh();
   const show = useToasts((state) => state.show);
   const engine = model.engine;
+  const { paths } = useWorkspace();
   const change = useMutation({
     mutationFn: async () => {
       await (engine === null ? startEngine(model.id, booking) : stopEngine(engine.id));
@@ -207,22 +219,27 @@ function TestPanel({ model, bookings }: { model: ModelDetail; bookings: readonly
       <Panel
         title="Test it privately"
         actions={
-          <Button
+          <ConfirmButton
             disabled={change.isPending}
-            onClick={() => {
+            title={`Stop ${model.name}?`}
+            detail="It stops answering now. You can start it again while your booking runs, and loading takes a few minutes."
+            confirm="Stop the model"
+            danger
+            onConfirm={() => {
               change.mutate();
             }}
           >
             Stop
-          </Button>
+          </ConfirmButton>
         }
       >
         <div className="flex flex-col gap-4">
           <p className="text-sm text-muted">
             {engine.state === 'running'
-              ? `Running on ${engine.slice} until ${when(engine.ends_at)}, when your booking ends.`
+              ? `Running on ${engine.slice} until ${formatDateTime(engine.ends_at)}, when your booking ends.`
               : `Starting on ${engine.slice}. The model loads onto the GPU; this can take a few minutes.`}
           </p>
+          {engine.problem === null ? null : <p className="text-sm text-err">{engine.problem}</p>}
           {engine.state === 'running' ? <Playground model={model} /> : null}
           <Reach model={model} />
         </div>
@@ -232,13 +249,20 @@ function TestPanel({ model, bookings }: { model: ModelDetail; bookings: readonly
   return (
     <Panel title="Test it privately">
       {bookings.length === 0 ? (
-        <p className="text-sm text-muted">
-          You can run it during one of your GPU bookings. Book a share under Research, then come back while it runs.
-        </p>
+        <div className="flex flex-col items-start gap-4">
+          <p className="text-sm text-muted">
+            You can run it during one of your GPU bookings. Book a GPU, check in when it starts, then come back here.
+          </p>
+          {paths.has('/research') ? (
+            <ButtonLink to="/research" variant="primary">
+              Book a GPU
+            </ButtonLink>
+          ) : null}
+        </div>
       ) : (
         <form
           aria-label="Start the model"
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-5"
           onSubmit={(event: FormEvent<HTMLFormElement>) => {
             event.preventDefault();
             change.mutate();
@@ -254,7 +278,7 @@ function TestPanel({ model, bookings }: { model: ModelDetail; bookings: readonly
                 value={booking}
                 options={bookings.map((each) => ({
                   value: each.id,
-                  label: `${each.slice} (${String(each.memory_gib)} GB) until ${when(each.ends_at)}`,
+                  label: `GPU share ${each.slice} (${String(each.memory_gib)} GB) until ${formatDateTime(each.ends_at)}`,
                 }))}
                 onChange={(event) => {
                   setBooking(event.target.value);
@@ -394,13 +418,13 @@ function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentP
     <Panel title="Ask to share it">
       <form
         aria-label="Ask to share the model"
-        className="grid gap-3 md:grid-cols-2"
+        className="grid items-start gap-x-5 gap-y-6 sm:grid-cols-2"
         onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           change.mutate();
         }}
       >
-        <p className="text-sm text-muted md:col-span-2">
+        <p className="text-sm text-muted sm:col-span-2">
           {request === null
             ? 'Nobody else can see or call this model until an administrator approves. They read this card to decide.'
             : `Your last request was ${requestLabels[request.state].toLowerCase()}${request.note === null ? '.' : `: ${request.note}`}`}
@@ -454,8 +478,8 @@ function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentP
             />
           )}
         </Field>
-        <div className="flex items-end">
-          <Button type="submit" variant="primary" disabled={change.isPending}>
+        <div className="flex justify-end sm:col-span-2">
+          <Button type="submit" disabled={change.isPending}>
             Send the request
           </Button>
         </div>
@@ -466,17 +490,27 @@ function SharePanel({ model, studentPublishing }: { model: ModelDetail; studentP
 
 function History({ model }: { model: ModelDetail }) {
   return (
-    <Panel title="History">
-      <ul className="flex flex-col gap-1 text-sm">
+    <details className="text-sm">
+      <summary className="cursor-pointer font-medium text-ink">History</summary>
+      <ul className="mt-3 flex flex-col gap-3">
         {model.events.map((event, index) => (
-          <li key={`${event.at}-${String(index)}`}>
-            <span className="text-muted">{when(event.at)} </span>
-            {event.detail}
+          <li key={`${event.at}-${String(index)}`} className="flex flex-col gap-0.5">
+            <span>{event.detail}</span>
+            <span className="text-xs text-muted">{formatDateTime(event.at)}</span>
           </li>
         ))}
       </ul>
-    </Panel>
+    </details>
   );
+}
+
+function factsOf(model: ModelDetail) {
+  return [
+    { label: 'Call it as', value: model.served_name },
+    { label: 'Size', value: size(model.bytes) },
+    ...(model.gpu_gib === null ? [] : [{ label: 'GPU memory', value: `About ${String(model.gpu_gib)} GB` }]),
+    { label: 'Who can use it', value: model.request === null ? 'Only you' : requestLabels[model.request.state] },
+  ];
 }
 
 function Detail({ model }: { model: ModelDetail }) {
@@ -506,7 +540,7 @@ function Detail({ model }: { model: ModelDetail }) {
     <>
       <PageHead
         title={model.name}
-        subtitle={`${model.repository ?? 'Uploaded from a computer'} · ${size(model.bytes)} · call it as ${model.served_name}`}
+        subtitle={model.repository ?? 'Uploaded from a computer'}
         actions={
           <ConfirmButton
             danger
@@ -522,8 +556,17 @@ function Detail({ model }: { model: ModelDetail }) {
           </ConfirmButton>
         }
       />
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+      <SplitLayout
+        aside={
+          <>
+            <h2 className="text-md font-medium tracking-tight text-ink">About this model</h2>
+            <Facts facts={factsOf(model)} />
+            <Checks model={model} />
+            <History model={model} />
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-3 text-sm">
           <ModelStatePill model={model} />
           {model.problem === null ? null : <span className="text-err">{model.problem}</span>}
           {model.source === 'hugging_face' && model.state === 'failed' ? (
@@ -540,9 +583,7 @@ function Detail({ model }: { model: ModelDetail }) {
         {model.state === 'uploading' ? <ResumeUpload model={model} /> : null}
         <TestPanel model={model} bookings={list.data?.bookings ?? []} />
         <SharePanel model={model} studentPublishing={list.data?.student_publishing ?? false} />
-        <Checks model={model} />
-        <History model={model} />
-      </div>
+      </SplitLayout>
     </>
   );
 }

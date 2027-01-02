@@ -1,5 +1,6 @@
 import { Field, Select, TextInput } from "../../ui/Field";
 import { Table } from "../../ui/Table";
+import { clockRange } from "./moments";
 import type { PlanOverrides, PlanRow } from "./api";
 
 export interface PlanDraft {
@@ -103,7 +104,7 @@ export function PlanFields({
     </Field>
   );
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
       <Field
         label="Students per GPU share"
         hint={autoHint(automatic?.studentsPerShare)}
@@ -158,17 +159,17 @@ export function PlanRowsTable({
       rows={rows}
       rowKey={(row) => String(row.group)}
       columns={[
-        { header: "Group", cell: (row) => `Group ${String(row.group)}` },
+        { header: "Group", cell: (row) => <span className="whitespace-nowrap">{`Group ${String(row.group)}`}</span> },
         {
-          header: "Start – end",
-          cell: (row) =>
-            `${new Date(row.startsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} – ${new Date(row.endsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+          header: "Time",
+          cell: (row) => <span className="whitespace-nowrap">{clockRange(row.startsAt, row.endsAt)}</span>,
         },
         {
-          header: "Working minutes",
+          header: "Working min",
+          numeric: true,
           cell: (row) => String(row.workingMinutes),
         },
-        { header: "Students", cell: (row) => String(row.students) },
+        { header: "Students", numeric: true, cell: (row) => String(row.students) },
       ]}
     />
   );

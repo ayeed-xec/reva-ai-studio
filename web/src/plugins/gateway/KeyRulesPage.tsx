@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { Field, TextInput } from '../../ui/Field';
 import { PageHead } from '../../ui/PageHead';
 import { Panel } from '../../ui/Panel';
+import { SettingRow } from '../../ui/SettingRow';
 import { useToasts } from '../../ui/toasts';
 import { accessKeyGuideQuery } from './api';
 import { keySettingsQuery, saveKeySettings, type AccessKeyRange, type AccessKeySettings } from './keysApi';
+import { WholeSetting } from './SettingField';
 import { tokens } from './usageApi';
 
 interface Draft {
@@ -50,31 +52,6 @@ function budgetProblem(text: string, range: AccessKeyRange): string | undefined 
   return text.trim() === '' ? undefined : problem(text, range, 'tokens');
 }
 
-interface WholeFieldProps {
-  label: string;
-  hint: string;
-  value: string;
-  error: string | undefined;
-  onChange: (value: string) => void;
-}
-
-function WholeField({ label, hint, value, error, onChange }: WholeFieldProps) {
-  return (
-    <Field label={label} hint={hint} error={error}>
-      {(control) => (
-        <TextInput
-          {...control}
-          inputMode="numeric"
-          value={value}
-          onChange={(event) => {
-            onChange(event.target.value);
-          }}
-        />
-      )}
-    </Field>
-  );
-}
-
 interface RuleSwitchProps {
   title: string;
   about: string;
@@ -84,11 +61,7 @@ interface RuleSwitchProps {
 
 function RuleSwitch({ title, about, on, onChange }: RuleSwitchProps) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 rounded-box border border-line p-3">
-      <div className="min-w-0 max-w-prose">
-        <p className="text-sm font-semibold text-ink">{title}</p>
-        <p className="mt-0.5 text-sm text-muted">{about}</p>
-      </div>
+    <SettingRow title={title} detail={about}>
       <button
         type="button"
         role="switch"
@@ -97,17 +70,23 @@ function RuleSwitch({ title, about, on, onChange }: RuleSwitchProps) {
         onClick={() => {
           onChange(!on);
         }}
-        className={`flex items-center gap-2 rounded-box border px-2.5 py-1 text-sm font-medium ${on ? 'border-ok text-ok' : 'border-line-strong text-muted'}`}
+        className="flex h-10 items-center gap-3 self-start rounded-pill text-sm font-medium text-ink md:self-end"
       >
-        <span aria-hidden="true" className={`inline-block h-3 w-3 rounded-full ${on ? 'bg-ok' : 'bg-line-strong'}`} />
         {on ? 'On' : 'Off'}
+        <span
+          aria-hidden="true"
+          className={`flex h-6 w-11 items-center rounded-pill p-0.5 motion-safe:transition-colors ${on ? 'justify-end bg-ok' : 'justify-start bg-line-strong'}`}
+        >
+          <span className="size-5 rounded-pill bg-bg shadow-card" />
+        </span>
       </button>
-    </div>
+    </SettingRow>
   );
 }
 
 function RulesForm({ saved }: { saved: AccessKeySettings }) {
   const [draft, setDraft] = useState(() => draftOf(saved));
+  const budgetsId = useId();
   const queryClient = useQueryClient();
   const show = useToasts((state) => state.show);
   const { ranges } = saved;
@@ -160,103 +139,102 @@ function RulesForm({ saved }: { saved: AccessKeySettings }) {
   }
 
   return (
-    <form aria-label="Access key rules" onSubmit={submit} className="flex flex-col gap-4" noValidate>
-      <Panel title="Keys" description="How many keys a person may hold and how long a key works.">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
-          <WholeField
-            label="Keys per person"
-            hint="The most working keys one person may hold at a time."
-            value={draft.keysPerPerson}
-            error={errors.keysPerPerson}
-            onChange={(keysPerPerson) => {
-              set({ keysPerPerson });
-            }}
-          />
-          <WholeField
-            label="Usual key lifetime (days)"
-            hint="Chosen for a person unless they pick something else."
-            value={draft.defaultDays}
-            error={errors.defaultDays}
-            onChange={(defaultDays) => {
-              set({ defaultDays });
-            }}
-          />
-          <WholeField
-            label="Longest key lifetime (days)"
-            hint="Nobody can create a key that works longer than this."
-            value={draft.maxDays}
-            error={errors.maxDays}
-            onChange={(maxDays) => {
-              set({ maxDays });
-            }}
-          />
-        </div>
+    <form aria-label="Access key rules" onSubmit={submit} className="flex flex-col gap-7" noValidate>
+      <Panel title="Keys">
+        <WholeSetting
+          title="Keys per person"
+          detail="The most working keys one person may hold at a time."
+          value={draft.keysPerPerson}
+          error={errors.keysPerPerson}
+          onChange={(keysPerPerson) => {
+            set({ keysPerPerson });
+          }}
+        />
+        <WholeSetting
+          title="Usual key lifetime (days)"
+          detail="Chosen for a person unless they pick something else."
+          value={draft.defaultDays}
+          error={errors.defaultDays}
+          onChange={(defaultDays) => {
+            set({ defaultDays });
+          }}
+        />
+        <WholeSetting
+          title="Longest key lifetime (days)"
+          detail="Nobody can create a key that works longer than this."
+          value={draft.maxDays}
+          error={errors.maxDays}
+          onChange={(maxDays) => {
+            set({ maxDays });
+          }}
+        />
       </Panel>
       <Panel
         title="How much a key may use"
-        description="These limits count only requests made with access keys, not the Chat page or lab notebooks."
+        description="Counts only requests made with access keys, not the Chat page or lab notebooks."
       >
-        <div className="flex flex-col gap-4">
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
-            <WholeField
-              label="Requests a minute for each key"
-              hint="A key that sends more is asked to wait and try again."
-              value={draft.requestsPerMinute}
-              error={errors.requestsPerMinute}
-              onChange={(requestsPerMinute) => {
-                set({ requestsPerMinute });
-              }}
-            />
-          </div>
-          <fieldset className="flex flex-col gap-3">
-            <legend className="mb-2 text-sm font-semibold text-ink">Tokens a day for each person, by role</legend>
-            <p className="-mt-1 text-sm text-muted">
+        <WholeSetting
+          title="Requests a minute for each key"
+          detail="A key that sends more is asked to wait and try again."
+          value={draft.requestsPerMinute}
+          error={errors.requestsPerMinute}
+          onChange={(requestsPerMinute) => {
+            set({ requestsPerMinute });
+          }}
+        />
+        <fieldset aria-labelledby={budgetsId} className="flex min-w-0 flex-col gap-5 pt-5">
+          <div className="flex flex-col gap-1">
+            <h3 id={budgetsId} className="text-base font-medium text-ink">
+              Tokens a day for each person
+            </h3>
+            <p className="max-w-[60ch] text-sm text-muted">
               Input and output tokens together, across all of a person&apos;s keys, counted from midnight India time.
               Leave a box empty for no limit.
             </p>
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
-              {saved.role_budgets.map((budget) => (
-                <WholeField
-                  key={budget.role}
-                  label={`${budget.name}: tokens a day`}
-                  hint="Empty means no limit."
-                  value={draft.budgets[budget.role] ?? ''}
-                  error={budgetErrors[budget.role]}
-                  onChange={(value) => {
-                    set({ budgets: { ...draft.budgets, [budget.role]: value } });
-                  }}
-                />
-              ))}
-            </div>
-          </fieldset>
-        </div>
+          </div>
+          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+            {saved.role_budgets.map((budget) => (
+              <Field key={budget.role} label={`${budget.name}: tokens a day`} error={budgetErrors[budget.role]}>
+                {(control) => (
+                  <TextInput
+                    {...control}
+                    inputMode="numeric"
+                    placeholder="No limit"
+                    value={draft.budgets[budget.role] ?? ''}
+                    onChange={(event) => {
+                      set({ budgets: { ...draft.budgets, [budget.role]: event.target.value } });
+                    }}
+                  />
+                )}
+              </Field>
+            ))}
+          </div>
+        </fieldset>
       </Panel>
-      <Panel title="Classes come first" description="How access keys behave while a class is using the model.">
-        <div className="flex flex-col gap-3">
-          <RuleSwitch
-            title="Class work goes before access keys"
-            about="When the model is busy, live classes, graded labs and the tutor are answered before access-key requests, in that order. Key requests still move: while class work is waiting, one turn in five goes to the longest-waiting access-key or Playground request. Off, access-key requests wait with graded lab work. Queue places shown to people are estimates."
-            on={draft.labPriority}
-            onChange={(labPriority) => {
-              set({ labPriority });
-            }}
-          />
-          <RuleSwitch
-            title="Pause student keys during restricted labs"
-            about="While a confirmed lab of a batch someone is enrolled in is running, and that lab limits AI help to hints and explanations or turns it off, their personal access keys are refused until the lab ends, whatever other roles they hold. People who teach that batch or plan labs are not affected. AI chat and the Playground in the studio follow their own settings."
-            on={draft.pauseInRestrictedLabs}
-            onChange={(pauseInRestrictedLabs) => {
-              set({ pauseInRestrictedLabs });
-            }}
-          />
-        </div>
+      <Panel title="Classes come first">
+        <RuleSwitch
+          title="Class work goes before access keys"
+          about="When the model is busy, live classes, graded labs and the tutor are answered first, in that order. One turn in five still goes to the longest-waiting access-key or Playground request. When off, access-key requests wait with graded lab work. Queue places shown to people are estimates."
+          on={draft.labPriority}
+          onChange={(labPriority) => {
+            set({ labPriority });
+          }}
+        />
+        <RuleSwitch
+          title="Pause student keys during restricted labs"
+          about="While a confirmed lab that limits or turns off AI help is running, the keys of everyone enrolled in its batch are refused until it ends, whatever other roles they hold. People who teach that batch or plan labs are not affected. AI chat and the Playground follow their own settings."
+          on={draft.pauseInRestrictedLabs}
+          onChange={(pauseInRestrictedLabs) => {
+            set({ pauseInRestrictedLabs });
+          }}
+        />
       </Panel>
       {saving.isError ? (
         <p role="alert" className="text-sm font-medium text-err">
           {saving.error.message}
         </p>
       ) : null}
-      <div>
+      <div className="flex justify-end">
         <Button type="submit" variant="primary" disabled={wrong || saving.isPending}>
           Save access key rules
         </Button>
@@ -271,7 +249,7 @@ export default function KeyRulesPage() {
     <>
       <PageHead
         title="Access key rules"
-        subtitle="Access keys let people use the studio models from their own code and tools such as opencode. Set how long keys last, how many a person may hold, and how much they may use."
+        subtitle="Access keys let people use the studio models from their own code and tools."
       />
       <QueryStatus query={settings} loading="Loading the access key rules" failure="The access key rules could not be loaded">
         {(saved) => <RulesForm saved={saved} />}

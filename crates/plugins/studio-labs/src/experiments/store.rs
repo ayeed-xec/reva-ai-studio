@@ -385,23 +385,29 @@ pub(crate) async fn latest_published_before(
     .await
 }
 
+#[derive(sqlx::FromRow)]
+pub(crate) struct MovedAssignment {
+    pub(crate) id: Uuid,
+    pub(crate) cohort_id: Uuid,
+    pub(crate) due_at: OffsetDateTime,
+}
+
 pub(crate) async fn move_assignments(
     executor: impl PgExecutor<'_>,
     lab: LabId,
     (from, to): (i32, i32),
     now: OffsetDateTime,
-) -> Result<u64, sqlx::Error> {
-    Ok(sqlx::query(
+) -> Result<Vec<MovedAssignment>, sqlx::Error> {
+    sqlx::query_as(
         "UPDATE labs_assignments SET version = $3, updated_at = $4 \
-         WHERE lab_id = $1 AND version = $2",
+         WHERE lab_id = $1 AND version = $2 RETURNING id, cohort_id, due_at",
     )
     .bind(lab.as_uuid())
     .bind(from)
     .bind(to)
     .bind(now)
-    .execute(executor)
-    .await?
-    .rows_affected())
+    .fetch_all(executor)
+    .await
 }
 
 pub(crate) async fn insert_change(

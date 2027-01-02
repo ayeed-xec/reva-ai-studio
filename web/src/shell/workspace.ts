@@ -3,21 +3,24 @@ import type { Person, ShellNav } from '../api/client';
 import type { IconName } from '../ui/Icon';
 import {
   accountPath,
-  advancedGroup,
+  menuGroups,
   menuRoleOf,
   menus,
+  personalGroup,
   removedPaths,
   researcherPhasePlugins,
+  teachingGroup,
   type MenuItem,
 } from './navMap';
 
 export const researcherPhase = 'researcher';
-import type { NotebookPanelProps, StudioPlugin } from './plugin';
+import type { FindSource, NotebookPanelProps, StudioPlugin } from './plugin';
 
 export interface WorkspacePage {
   path: string;
   label: string;
   tab: string | null;
+  words?: string | undefined;
 }
 
 export interface WorkspaceLink {
@@ -41,6 +44,7 @@ export interface Workspace {
   plugins: ReadonlySet<string>;
   off: ReadonlySet<string>;
   panels: WorkspacePanels;
+  find: readonly FindSource[];
 }
 
 export interface WorkspacePanels {
@@ -82,13 +86,15 @@ function linkOf(item: MenuItem, entries: ReadonlyMap<string, Entry>): WorkspaceL
     path: first.page.path,
     label: item.label,
     icon: first.entry.icon,
-    pages: present.map(({ page }) => ({ path: page.path, label: page.label, tab: tabbed ? page.label : null })),
+    pages: present.map(({ page }) => ({ path: page.path, label: page.label, tab: tabbed ? page.label : null, words: page.words })),
     tabsLabel: tabbed ? `${item.label} pages` : null,
   };
 }
 
 function menuFor(roles: readonly string[], open: ReadonlyMap<string, Entry>): readonly MenuItem[] {
-  const own = menus[menuRoleOf(roles)];
+  const role = menuRoleOf(roles);
+  const own = menus[role];
+  const groupOf = (item: MenuItem) => (menus.mentor.includes(item) && !menus.student.includes(item) ? teachingGroup : personalGroup);
   const placed = new Set(own.flatMap((item) => item.pages.map((page) => page.path)));
   const labels = new Set(own.map((item) => item.label));
   const others: MenuItem[] = [];
@@ -103,9 +109,14 @@ function menuFor(roles: readonly string[], open: ReadonlyMap<string, Entry>): re
     }
     const label = pages.length === 1 || labels.has(item.label) ? first.label : item.label;
     labels.add(label);
-    others.push({ ...item, label, pages });
+    others.push({ ...item, label, pages, ...(role === 'admin' ? { group: groupOf(item) } : {}) });
   }
-  return [...own, ...others];
+  const last = own.filter((item) => item.pages.some((page) => page.path === accountPath));
+  const before = own.filter((item) => !last.includes(item));
+  if (role !== 'mentor') {
+    return [...before, ...others, ...last];
+  }
+  return [...before, ...[...others, ...last].map((item) => ({ ...item, group: personalGroup }) as const)];
 }
 
 export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]): Workspace {
@@ -128,8 +139,7 @@ export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]):
   const entries = hasHome && plugins.some((plugin) => plugin.id === accountEntry.plugin) ? [...served, accountEntry] : served;
   const byPath = new Map(entries.map((entry) => [entry.path, entry]));
   const menu = menuFor(nav.person.roles, byPath);
-  const groups: (string | null)[] = [null, advancedGroup];
-  const sections = groups
+  const sections = menuGroups
     .map((title) => ({
       title,
       links: menu
@@ -145,10 +155,12 @@ export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]):
       off.add(id);
     }
   }
+  const paths = new Set(entries.map((entry) => entry.path).filter((path) => !removedPaths.includes(path)));
   return {
     person: nav.person,
     sections,
-    paths: new Set(entries.map((entry) => entry.path).filter((path) => !removedPaths.includes(path))),
+    paths,
+    find: plugins.flatMap((plugin) => (plugin.find ?? []).filter((source) => paths.has(source.path))),
     plugins: new Set(entries.map((entry) => entry.plugin)),
     off,
     panels: {
@@ -164,6 +176,12 @@ export function buildWorkspace(nav: ShellNav, plugins: readonly StudioPlugin[]):
       ),
     },
   };
+}
+
+const mostTabs = 6;
+
+export function isLargeFamily(link: WorkspaceLink) {
+  return link.pages.length > mostTabs;
 }
 
 function covers(pagePath: string, pathname: string) {

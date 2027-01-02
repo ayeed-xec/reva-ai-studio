@@ -543,6 +543,16 @@ async fn a_correction_after_publishing_keeps_student_work_and_lists_what_changed
     assert_eq!(early.text("code"), "trial_required");
     assert_eq!(corrected.status, StatusCode::CREATED, "{}", corrected.body);
     assert_eq!(corrected.body["from_version"], 1);
+    let queued: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT payload ->> 'checks_key', (payload ->> 'replaces_checks')::boolean FROM jobs
+         WHERE kind = 'grading.set_up_lab' AND payload ->> 'assignment' = $1 ORDER BY created_at",
+    )
+    .bind(&assignment)
+    .fetch_all(host.pool())
+    .await?;
+    assert_eq!(queued.len(), 2, "{queued:?}");
+    assert!(queued[0].0.ends_with("/v1/checks.py") && !queued[0].1);
+    assert!(queued[1].0.ends_with("/v2/checks.py") && queued[1].1);
     assert_eq!(corrected.body["moved_assignments"], 1);
     assert_eq!(
         corrected.body["changes"],

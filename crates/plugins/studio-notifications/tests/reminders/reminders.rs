@@ -25,7 +25,7 @@ async fn every_student_with_an_account_gets_the_new_lab_once() -> TestResult {
     assert_eq!(subjects(&sent), ["New lab: Intro to NumPy"; 2]);
     assert_eq!(
         sent[0].body,
-        "A new lab, Intro to NumPy, is open for your batch and is due 2026-12-04 09:00 UTC."
+        "A new lab, Intro to NumPy, is open for your batch and is due 4 Dec 2026, 14:30."
     );
 
     studio.publish_lab_again(assignment, studio.batch, Duration::days(3));
@@ -138,7 +138,7 @@ async fn grades_released_reaches_each_student_once() -> TestResult {
     assert_eq!(released.len(), 2);
     assert_eq!(
         released[0].body,
-        "Grades for the lab Intro to NumPy were released to your batch on 2026-12-01 09:00 UTC."
+        "Grades for the lab Intro to NumPy were released to your batch on 1 Dec 2026, 14:30."
     );
     assert_eq!(
         studio.topics_sent().await?,
@@ -188,9 +188,9 @@ async fn due_soon_skips_who_submitted_and_follows_each_extension() -> TestResult
     let later = studio.settle().await?;
 
     let batch_due =
-        "The lab Intro to NumPy for Year 3 Batch 1 is due in 24 hours, at 2026-12-04 09:00 UTC.";
+        "The lab Intro to NumPy for Year 3 Batch 1 is due in 24 hours, at 4 Dec 2026, 14:30.";
     let own_due =
-        "The lab Intro to NumPy for Year 3 Batch 1 is due in 24 hours, at 2026-12-06 09:00 UTC.";
+        "The lab Intro to NumPy for Year 3 Batch 1 is due in 24 hours, at 6 Dec 2026, 14:30.";
     assert_eq!(due_soon(&on_time), [batch_due]);
     assert_eq!(due_soon(&later), [batch_due, own_due]);
     Ok(())

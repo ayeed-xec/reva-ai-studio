@@ -34,14 +34,19 @@ export function useChat(model: string) {
     setTurns((current) => current.map((turn, index) => (index === current.length - 1 ? change(turn) : turn)));
   }
 
-  async function ask(question: string, attachments: readonly ChatAttachment[], conversation: string | undefined) {
+  async function ask(
+    earlier: readonly Turn[],
+    question: string,
+    attachments: readonly ChatAttachment[],
+    conversation: string | undefined,
+  ) {
     const abort = new AbortController();
     controller.current = abort;
     const messages: ChatMessage[] = [
-      ...history(turns),
+      ...history(earlier),
       { role: 'user', content: question, attachments: attachments.map((attachment) => attachment.id) },
     ];
-    setTurns((current) => [...current, { model, question, attachments, answer: '', status: 'streaming' }]);
+    setTurns([...earlier, { model, question, attachments, answer: '', status: 'streaming' }]);
     try {
       const done = await streamAnswer(model, messages, {
         signal: abort.signal,
@@ -56,7 +61,10 @@ export function useChat(model: string) {
       if (abort.signal.aborted) {
         updateLast((turn) => ({ ...turn, status: 'stopped' }));
       } else {
-        const failure = error instanceof Error ? error.message : 'The answer could not be fetched.';
+        const failure =
+          error instanceof Error && !(error instanceof TypeError)
+            ? error.message
+            : 'The studio could not be reached. Check your connection, then ask again.';
         updateLast((turn) => ({ ...turn, status: 'failed', failure }));
       }
     } finally {
@@ -69,7 +77,13 @@ export function useChat(model: string) {
     compaction,
     answering: turns.at(-1)?.status === 'streaming',
     ask: (question: string, attachments: readonly ChatAttachment[] = [], conversation?: string) => {
-      void ask(question, attachments, conversation);
+      void ask(turns, question, attachments, conversation);
+    },
+    askAgain: (conversation?: string) => {
+      const last = turns.at(-1);
+      if (last !== undefined) {
+        void ask(turns.slice(0, -1), last.question, last.attachments, conversation);
+      }
     },
     stop: () => {
       controller.current?.abort();

@@ -3,8 +3,8 @@ import { QueryStatus } from '../../shell/QueryStatus';
 import { Button } from '../../ui/Button';
 import { Panel } from '../../ui/Panel';
 import { Table } from '../../ui/Table';
-import { EmptyState } from '../../ui/states';
 import { useToasts } from '../../ui/toasts';
+import { NothingYet } from './CapsPanels';
 import { modelTiersQuery, modelUses, servedModelsQuery, warmUp } from './api';
 
 export function ModelsPanel() {
@@ -30,8 +30,10 @@ export function ModelsPanel() {
   return (
     <Panel
       title="Models"
+      flush
       actions={
         <Button
+          size="sm"
           onClick={() => {
             warming.mutate();
           }}
@@ -44,7 +46,7 @@ export function ModelsPanel() {
       <QueryStatus query={models} loading="Loading the models" failure="The model list could not be loaded">
         {(list) =>
           list.length === 0 ? (
-            <EmptyState
+            <NothingYet
               title="No model is being served"
               detail="The class model is not running. Ask the cluster administrators to start one."
             />

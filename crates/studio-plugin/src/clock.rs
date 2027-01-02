@@ -1,6 +1,75 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use time::{Duration, OffsetDateTime};
+use time::{Date, Duration, Month, OffsetDateTime, UtcOffset};
+
+/// The studio's offset from UTC. India has no daylight saving time, so it never changes.
+pub const STUDIO_OFFSET: UtcOffset = match UtcOffset::from_hms(5, 30, 0) {
+    Ok(offset) => offset,
+    Err(_) => UtcOffset::UTC,
+};
+
+/// Writes a day for a person to read, the way the web app does.
+///
+/// ```
+/// use studio_plugin::day_text;
+/// use time::{Date, Month};
+///
+/// # fn main() -> Result<(), time::error::ComponentRange> {
+/// assert_eq!(
+///     day_text(Date::from_calendar_date(2027, Month::January, 10)?),
+///     "10 Jan 2027",
+/// );
+/// # Ok(())
+/// # }
+/// ```
+#[must_use]
+pub fn day_text(day: Date) -> String {
+    let month = match day.month() {
+        Month::January => "Jan",
+        Month::February => "Feb",
+        Month::March => "Mar",
+        Month::April => "Apr",
+        Month::May => "May",
+        Month::June => "Jun",
+        Month::July => "Jul",
+        Month::August => "Aug",
+        Month::September => "Sep",
+        Month::October => "Oct",
+        Month::November => "Nov",
+        Month::December => "Dec",
+    };
+    format!("{} {month} {}", day.day(), day.year())
+}
+
+/// Writes the day of an instant in the studio's time zone for a person to read.
+#[must_use]
+pub fn studio_date(at: OffsetDateTime) -> String {
+    day_text(at.to_offset(STUDIO_OFFSET).date())
+}
+
+/// Writes an instant in the studio's time zone for a person to read, the way the web app does.
+///
+/// ```
+/// use studio_plugin::studio_date_time;
+/// use time::OffsetDateTime;
+///
+/// # fn main() -> Result<(), time::error::ComponentRange> {
+/// let due = OffsetDateTime::from_unix_timestamp(1_799_571_420)?;
+///
+/// assert_eq!(studio_date_time(due), "10 Jan 2027, 14:27");
+/// # Ok(())
+/// # }
+/// ```
+#[must_use]
+pub fn studio_date_time(at: OffsetDateTime) -> String {
+    let local = at.to_offset(STUDIO_OFFSET);
+    format!(
+        "{}, {:02}:{:02}",
+        day_text(local.date()),
+        local.hour(),
+        local.minute()
+    )
+}
 
 /// The source of the current time.
 ///

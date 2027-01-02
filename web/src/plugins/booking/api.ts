@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { answerOf, studioApi } from '../../api/client';
+import { answerOf, completed, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
 
 type Schemas = components['schemas'];
@@ -79,6 +79,9 @@ export type CardHold = Schemas['CardHold'];
 export type CardSize = CardChoice['size_gb'];
 
 export const cardApi = {
+  mine: () => answerOf(studioApi.GET('/api/booking/cards/holds')),
+  release: (id: string) =>
+    completed(studioApi.POST('/api/booking/cards/holds/{id}/release', { params: { path: { id } } })),
   menu: (startsAt: string, endsAt: string) =>
     answerOf(studioApi.GET('/api/booking/cards/menu', { params: { query: { starts_at: startsAt, ends_at: endsAt } } })),
   book: (sizeGb: CardSize, startsAt: string, endsAt: string) =>
@@ -95,3 +98,9 @@ export function cardMenuQuery(startsAt: string, endsAt: string) {
     queryFn: () => cardApi.menu(startsAt, endsAt),
   });
 }
+
+export const cardHoldsQuery = queryOptions({
+  queryKey: ['booking', 'cards', 'mine'],
+  queryFn: cardApi.mine,
+  refetchInterval: 30 * 1000,
+});

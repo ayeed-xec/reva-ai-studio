@@ -81,29 +81,20 @@ function menuOf(nav: ShellNav) {
 
 describe('role menus', () => {
   it('puts_a_students_learning_pages_first', () => {
-    expect(menuOf(everything(['Student']))[0]?.[1]?.slice(0, 6)).toEqual([
-      'Home',
-      'My labs',
-      'My notebooks',
-      'My grades',
-      'AI chat',
-      'My account',
-    ]);
+    const pages = menuOf(everything(['Student']))[0]?.[1];
+    expect(pages?.slice(0, 5)).toEqual(['Home', 'My labs', 'My notebooks', 'My grades', 'AI chat']);
+    expect(pages?.at(-1)).toBe('My account');
   });
 
   it('puts_a_mentors_teaching_pages_first', () => {
-    expect(menuOf(everything(['Faculty']))[0]?.[1]?.slice(0, 6)).toEqual([
-      'Home',
-      'My batches',
-      'My labs',
-      'Grading',
-      'Reports',
-      'My account',
-    ]);
+    const [teaching, personal] = menuOf(everything(['Faculty']));
+    expect(teaching).toEqual([null, ['Home', 'My batches', 'Build labs', 'Grading', 'Reports']]);
+    expect(personal?.[0]).toBe('Personal');
+    expect(personal?.[1]?.at(-1)).toBe('My account');
   });
 
-  it('puts_an_admins_running_pages_first_with_advanced_tools_apart', () => {
-    const [main, advanced] = menuOf(everything(['Admin']));
+  it('puts_an_admins_running_pages_first_with_teaching_personal_and_advanced_apart', () => {
+    const [main, teaching, personal, advanced] = menuOf(everything(['Admin']));
     expect(main?.[1]?.slice(0, 7)).toEqual([
       'Overview',
       'Approvals',
@@ -113,6 +104,10 @@ describe('role menus', () => {
       'Settings',
       'Audit log',
     ]);
+    expect(teaching?.[0]).toBe('Teaching');
+    expect(teaching?.[1]).toContain('Grading');
+    expect(personal?.[0]).toBe('Personal');
+    expect(personal?.[1]).toContain('My account');
     expect(advanced).toEqual(['Advanced', ['Cluster console', 'Role permissions', 'Connections', 'Features']]);
   });
 
@@ -121,7 +116,7 @@ describe('role menus', () => {
     const tabs = (label: string) => links.find((link) => link.label === label)?.pages.map((page) => page.label);
     expect(tabs('Reports')).toEqual(['Token usage', 'Batch usage', 'Insights', 'GPU overview']);
     expect(tabs('Settings')).toEqual([
-      'Limits',
+      'General',
       'GPU and planning',
       'Token budgets',
       'Class model limits',
@@ -206,21 +201,20 @@ describe('role menus', () => {
 describe('researcher phase', () => {
   it('hides_research_pages_kaggle_and_onedrive_until_it_is_turned_on', () => {
     const off = buildWorkspace(everything(['Researcher']), plugins);
-    expect(off.sections.flatMap((section) => section.links.map((link) => link.label)).slice(0, 7)).toEqual([
+    expect(off.sections.flatMap((section) => section.links.map((link) => link.label)).slice(0, 6)).toEqual([
       'Home',
       'Fine-tune',
       'My notebooks',
       'Datasets',
       'AI chat',
       'AI models',
-      'My account',
     ]);
     expect(off.panels.datasets).toEqual([]);
     expect(off.panels.notebook).toEqual([]);
     expect([...off.off]).toEqual(expect.arrayContaining(['researcher', 'booking', 'queue', 'models', 'kaggle']));
 
     const on = buildWorkspace(everything(['Researcher'], []), plugins);
-    expect(on.sections.flatMap((section) => section.links.map((link) => link.label)).slice(0, 10)).toEqual([
+    expect(on.sections.flatMap((section) => section.links.map((link) => link.label)).slice(0, 9)).toEqual([
       'Home',
       'Book a GPU',
       'Training jobs',
@@ -230,7 +224,6 @@ describe('researcher phase', () => {
       'Datasets',
       'AI chat',
       'AI models',
-      'My account',
     ]);
     expect(on.panels.datasets.length).toBeGreaterThan(0);
   });

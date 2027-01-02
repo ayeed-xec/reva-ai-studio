@@ -119,19 +119,19 @@ describe("gpu history", () => {
     const cards = await within(history).findAllByRole("article");
     expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
       "Cluster history",
-      "worker-2 · GPU 0 history",
-      "worker-2 · GPU 1 history",
-      "worker-1 · GPU 0 · MIG 1 history",
-      "worker-1 · GPU 0 · MIG 2 history",
-      "worker-1 · GPU 1 · MIG 1 history",
-      "worker-1 · GPU 1 · MIG 2 history",
+      "worker-2, GPU 0 history",
+      "worker-2, GPU 1 history",
+      "worker-1, GPU 0, MIG 1 history",
+      "worker-1, GPU 0, MIG 2 history",
+      "worker-1, GPU 1, MIG 1 history",
+      "worker-1, GPU 1, MIG 2 history",
     ]);
-    const first = screen.getByRole("article", { name: "worker-2 · GPU 0 history" });
+    const first = screen.getByRole("article", { name: "worker-2, GPU 0 history" });
     const charts = within(first).getAllByRole("img");
     expect(charts.map((chart) => chart.getAttribute("aria-label")?.split(". ")[0])).toEqual([
-      "Activity over memory used on worker-2 · GPU 0",
-      "Temperature of worker-2 · GPU 0",
-      "Power of worker-2 · GPU 0",
+      "Activity over memory used on worker-2, GPU 0",
+      "Temperature of worker-2, GPU 0",
+      "Power of worker-2, GPU 0",
     ]);
     expect(charts[0]).toHaveAccessibleName(/Activity: minimum \d+%, maximum \d+%, latest \d+%/);
     expect(charts[0]).toHaveAccessibleName(/Memory used: minimum [\d.]+ GiB, maximum/);
@@ -140,9 +140,9 @@ describe("gpu history", () => {
   it("labels_a_gap_as_no_data_and_a_unit_without_series_as_no_data", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const first = await screen.findByRole("article", { name: "worker-2 · GPU 0 history" });
+    const first = await screen.findByRole("article", { name: "worker-2, GPU 0 history" });
     expect(within(first).getAllByText("no data")).toHaveLength(1);
-    const missing = screen.getByRole("article", { name: "worker-1 · GPU 1 · MIG 2 history" });
+    const missing = screen.getByRole("article", { name: "worker-1, GPU 1, MIG 2 history" });
     expect(within(missing).getAllByRole("img")[0]).toHaveAccessibleName(
       /Memory used: no data. Activity: no data/,
     );
@@ -225,12 +225,12 @@ describe("cluster at a glance", () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
     const summary = await panel("Cluster at a glance");
-    expect(await within(summary).findByText("271.0 of 382.0 GiB")).toBeInTheDocument();
+    expect(await within(summary).findByText(/^271\.0 of 382\.0 GiB, including memory reserved by model servers$/)).toBeInTheDocument();
     expect(within(summary).getByRole("meter", { name: "GPU memory in use" })).toHaveAttribute(
       "value",
       String(271 * 1024 ** 3),
     );
-    expect(within(summary).getByText("324.0 of 1024.0 GiB")).toBeInTheDocument();
+    expect(within(summary).getByText(/^324\.0 of 1024\.0 GiB/)).toBeInTheDocument();
     expect(within(summary).getByText("4 of 6")).toBeInTheDocument();
     expect(within(summary).getByText("2 are free")).toBeInTheDocument();
     expect(within(summary).getByText("38%")).toBeInTheDocument();
@@ -258,7 +258,7 @@ describe("cluster at a glance", () => {
     const summary = await panel("Cluster at a glance");
     expect(await within(summary).findAllByText("No data")).toHaveLength(3);
     expect(within(summary).queryByRole("meter", { name: "GPU memory in use" })).not.toBeInTheDocument();
-    const first = screen.getByRole("row", { name: /^worker-2 · GPU 0/ });
+    const first = screen.getByRole("row", { name: /^worker-2, GPU 0/ });
     expect(within(first).getAllByText("No data")).toHaveLength(3);
     expect(within(first).queryByText("0%")).not.toBeInTheDocument();
     const serving = await panel("Model serving latency and queue");
@@ -296,19 +296,19 @@ describe("gpu units", () => {
     const units = await panel("GPUs and GPU shares");
     const rows = (await within(units).findAllByRole("row")).slice(1);
     expect(rows.map((row) => within(row).getAllByRole("cell")[0]?.firstChild?.firstChild?.textContent)).toEqual([
-      "worker-1 · GPU 0 · MIG 1",
-      "worker-1 · GPU 0 · MIG 2",
-      "worker-1 · GPU 1 · MIG 1",
-      "worker-1 · GPU 1 · MIG 2",
-      "worker-2 · GPU 0",
-      "worker-2 · GPU 1",
+      "worker-1, GPU 0, MIG 1",
+      "worker-1, GPU 0, MIG 2",
+      "worker-1, GPU 1, MIG 1",
+      "worker-1, GPU 1, MIG 2",
+      "worker-2, GPU 0",
+      "worker-2, GPU 1",
     ]);
-    const whole = await unit(/^worker-2 · GPU 0/);
+    const whole = await unit(/^worker-2, GPU 0/);
     expect(within(whole).getByText("85.5 of 95.0 GiB")).toBeInTheDocument();
     expect(within(whole).getByRole("meter", { name: "Memory" })).toBeInTheDocument();
     expect(within(whole).getByText("41%")).toBeInTheDocument();
-    expect(within(whole).getByText("OK · 61 °C")).toBeInTheDocument();
-    expect(within(whole).getByText(/Whole GPU · NVIDIA RTX PRO 6000/)).toBeInTheDocument();
+    expect(within(whole).getByText("OK, 61 °C")).toBeInTheDocument();
+    expect(within(whole).getByText(/Whole GPU, NVIDIA RTX PRO 6000/)).toBeInTheDocument();
   });
 
   it("warns_when_a_gpu_is_too_hot", async () => {
@@ -320,35 +320,35 @@ describe("gpu units", () => {
     );
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    expect(within(await unit(/^worker-2 · GPU 0/)).getByText("Too hot · 91 °C")).toBeInTheDocument();
+    expect(within(await unit(/^worker-2, GPU 0/)).getByText("Too hot, 91 °C")).toBeInTheDocument();
   });
 
   it("says_who_uses_each_unit_in_plain_words", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const chat = await unit(/^worker-1 · GPU 0 · MIG 1/);
+    const chat = await unit(/^worker-1, GPU 0, MIG 1/);
     expect(within(chat).getByText("Student chat model (Llama-3.2-1B)")).toBeInTheDocument();
     expect(within(chat).getByText("Serving")).toBeInTheDocument();
     expect(within(chat).getByText(/GPU share \(48 GB\)/)).toBeInTheDocument();
-    const free = await unit(/^worker-1 · GPU 0 · MIG 2/);
+    const free = await unit(/^worker-1, GPU 0, MIG 2/);
     expect(within(free).getByText("Free")).toBeInTheDocument();
     expect(within(free).getByText("Nothing")).toBeInTheDocument();
-    expect(within(free).getByText(/R2 · GPU share \(48 GB\)/)).toBeInTheDocument();
+    expect(within(free).getByText(/R2, GPU share \(48 GB\)/)).toBeInTheDocument();
   });
 
   it("warns_that_reserved_memory_is_not_load_on_an_idle_model_server", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const idle = await unit(/^worker-1 · GPU 0 · MIG 1/);
+    const idle = await unit(/^worker-1, GPU 0, MIG 1/);
     expect(within(idle).getByText(/reserves most of this memory when it starts/)).toBeInTheDocument();
-    const busy = await unit(/^worker-2 · GPU 0/);
+    const busy = await unit(/^worker-2, GPU 0/);
     expect(within(busy).queryByText(/reserves most of this memory/)).not.toBeInTheDocument();
   });
 
   it("shows_no_data_for_a_unit_without_series", async () => {
     renderStudio({ plugins, nav: r0AdminNav, path });
 
-    const missing = await unit(/^worker-1 · GPU 1 · MIG 2/);
+    const missing = await unit(/^worker-1, GPU 1, MIG 2/);
     expect(within(missing).getAllByText("No data")).toHaveLength(3);
     expect(within(missing).queryByRole("meter")).not.toBeInTheDocument();
   });
@@ -507,10 +507,10 @@ describe("workloads, serving and alerts", () => {
     expect(
       await screen.findByText("2 warnings: GPU temperature on worker-1 GPU 0 and 1 more"),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "→ Open alerts" })).toHaveAttribute("href", "#alerts");
+    expect(screen.getByRole("link", { name: "Open alerts" })).toHaveAttribute("href", "#alerts");
     const cluster = await screen.findByRole("list", { name: "Cluster alerts" });
     expect(within(cluster).getByText("A pod keeps restarting.")).toBeInTheDocument();
-    expect(within(cluster).getByText("Firing · critical")).toBeInTheDocument();
+    expect(within(cluster).getByText("Firing, critical")).toBeInTheDocument();
     expect(within(cluster).getByText(/Cluster rule KubePodCrashLooping/)).toBeInTheDocument();
   });
 

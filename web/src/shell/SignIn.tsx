@@ -4,7 +4,8 @@ import { useLocation } from 'react-router';
 import { fetchSignInMethod, signInLocal } from '../api/client';
 import { Button, ButtonLink, buttonClass } from '../ui/Button';
 import { TextInput } from '../ui/Field';
-import revaMark from './reva-mark.svg';
+import { DotArt } from '../ui/DotArt';
+import revaLogo from './reva-university-logo.svg';
 import { QueryStatus } from './QueryStatus';
 import { shellNavQuery } from './useShellNav';
 
@@ -47,7 +48,7 @@ function LocalSignIn() {
   }
 
   return (
-    <form aria-label="Sign in" onSubmit={submit} className="flex flex-col gap-4">
+    <form aria-label="Sign in" onSubmit={submit} className="flex flex-col gap-5 [&>button]:mt-1 [&>button]:h-11">
       {failed ? (
         <div
           id={errorId}
@@ -60,8 +61,8 @@ function LocalSignIn() {
           <span>{signIn.error.message}</span>
         </div>
       ) : null}
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${passwordId}-user`} className="text-xs font-semibold text-ink">
+      <div className="flex flex-col gap-2">
+        <label htmlFor={`${passwordId}-user`} className="text-sm font-medium text-ink">
           Username
         </label>
         <TextInput
@@ -75,8 +76,8 @@ function LocalSignIn() {
           }}
         />
       </div>
-      <div className="flex flex-col gap-1">
-        <label htmlFor={passwordId} className="text-xs font-semibold text-ink">
+      <div className="flex flex-col gap-2">
+        <label htmlFor={passwordId} className="text-sm font-medium text-ink">
           Password
         </label>
         <div className="flex gap-2 [&>input]:min-w-0 [&>input]:flex-1">
@@ -122,21 +123,20 @@ export function SignIn() {
     document.title = 'Sign in · REVA AI Studio';
   }, []);
   return (
-    <div className="flex flex-1 items-center justify-center py-8">
-      <div className="flex w-full max-w-sm flex-col gap-5 rounded-lg border border-line bg-bg p-6 shadow-raised motion-safe:animate-pop-in sm:p-8">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <img src={revaMark} alt="" width="40" height="40" className="size-10" />
-          <div className="flex flex-col gap-1">
-            <h1 className="text-xl font-semibold tracking-tight text-ink">
+    <div data-fill="" className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(26rem,1fr)_1.25fr]">
+      <div className="flex flex-col px-6 py-6 sm:px-10 sm:py-8">
+        <a href="/" aria-label="REVA AI Studio home" className="self-start rounded-box no-underline">
+          <img src={revaLogo} alt="REVA University" width="130" height="36" className="h-9 w-auto" />
+        </a>
+        <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-8 py-12 motion-safe:animate-fade-in">
+          <div className="flex flex-col gap-2">
+            <h1 className="text-2xl font-medium tracking-[-0.035em] text-ink">
               {signedOut ? 'You are signed out' : 'Sign in to REVA AI Studio'}
             </h1>
-            <p className="text-sm text-muted">
-              {signedOut
-                ? 'Sign in again whenever you want to carry on.'
-                : 'Your session has ended or you have not signed in yet.'}
+            <p className="text-md text-muted">
+              {signedOut ? 'Sign in again whenever you want to carry on.' : 'Your labs, notebooks and results are waiting.'}
             </p>
           </div>
-        </div>
       <QueryStatus query={method} loading="Checking how to sign in" failure="Sign-in is not available right now">
         {({ method: name, emergency }) =>
           name === 'oidc' ? (
@@ -163,6 +163,17 @@ export function SignIn() {
           )
         }
       </QueryStatus>
+        </div>
+        <p className="text-sm text-muted">REVA University, Bengaluru</p>
+      </div>
+      <div className="hidden p-3 pl-0 lg:block">
+        <div className="relative isolate flex h-full flex-col justify-end overflow-hidden rounded-panel bg-ink p-12">
+          <div aria-hidden="true" className="absolute inset-0 -z-10 mask-b-from-35% mask-b-to-75%">
+            <DotArt across={46} down={52} seed={4} />
+          </div>
+          <p className="max-w-[14ch] text-3xl font-medium tracking-[-0.04em] text-bg">Learn AI by building it.</p>
+          <p className="mt-4 max-w-[40ch] text-md text-line-strong">Real data, real problems, and a notebook that is ready when you are.</p>
+        </div>
       </div>
     </div>
   );

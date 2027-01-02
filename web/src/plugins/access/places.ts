@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { batchChoicesQuery, labChoicesQuery, type AccessRoleScope, type AccessScope } from './api';
+import { STUDIO_TIME_ZONE } from '../../ui/formatDate';
 
 export const scopeChoices: readonly { value: AccessRoleScope; label: string }[] = [
   { value: 'global', label: 'Whole studio' },
@@ -46,13 +47,13 @@ export function untilText(expiresAt: string | null): string | null {
   }
   const date = new Date(expiresAt);
   const sameYear = date.getFullYear() === new Date().getFullYear();
-  return `until ${date.toLocaleDateString('en-GB',{ day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })}`;
+  return `until ${date.toLocaleDateString('en-GB', { timeZone: STUDIO_TIME_ZONE, day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })}`;
 }
 
 export function endOfDay(date: string): string {
-  return new Date(`${date}T23:59:59`).toISOString();
+  return new Date(`${date}T23:59:59+05:30`).toISOString();
 }
 
 export function momentText(at: string): string {
-  return new Date(at).toLocaleString('en-GB',{ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return new Date(at).toLocaleString('en-GB', { timeZone: STUDIO_TIME_ZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }

@@ -153,6 +153,7 @@ export function AreaChart({
             y1="0"
             x2="0"
             y2="1"
+            className={toneClass[layer.tone]}
           >
             <stop offset="0%" stopColor="currentColor" stopOpacity={index === 0 && back ? 0.22 : 0.4} />
             <stop offset="100%" stopColor="currentColor" stopOpacity="0.02" />
@@ -175,7 +176,7 @@ export function AreaChart({
             const fraction = line / gridLines;
             const y = frame.top + (1 - fraction) * plotHeight;
             return (
-              <g key={line} className="font-mono text-xs tabular-nums">
+              <g key={line} className="text-xs tabular-nums max-sm:text-base">
                 <line
                   x1={frame.left}
                   x2={frame.left + plotWidth}
@@ -204,7 +205,7 @@ export function AreaChart({
           })}
 
       {compact ? null : (
-        <g className="font-mono text-xs tabular-nums">
+        <g className="text-xs tabular-nums max-sm:text-base">
           {[0, 0.5, 1].map((fraction) => (
             <text
               key={fraction}

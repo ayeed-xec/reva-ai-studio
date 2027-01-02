@@ -38,10 +38,10 @@ function severityTone(severity: string | null) {
 
 function ClusterAlertRow({ alert }: { alert: ClusterAlert }) {
   return (
-    <li className="flex flex-col gap-1 border-b border-line px-4 py-3 last:border-b-0">
+    <li className="flex flex-col gap-1 border-t border-line/70 px-6 py-4 first:border-t-0">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-ink">{clusterAlertName(alert)}</h3>
-        <Pill tone={severityTone(alert.severity)}>{alert.severity === null ? "Firing" : `Firing · ${alert.severity}`}</Pill>
+        <h3 className="text-base font-medium text-ink">{clusterAlertName(alert)}</h3>
+        <Pill tone={severityTone(alert.severity)}>{alert.severity === null ? "Firing" : `Firing, ${alert.severity}`}</Pill>
       </div>
       <p className="text-xs text-muted">
         Cluster rule {alert.name}
@@ -67,10 +67,10 @@ function AlertRow({ alert, acknowledging, onAcknowledge }: AlertRowProps) {
   const { unit } = rules[alert.rule];
   const acknowledged = alert.acknowledged_at !== null;
   return (
-    <li className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-3 last:border-b-0">
+    <li className="flex flex-wrap items-start justify-between gap-3 border-t border-line/70 px-6 py-4 first:border-t-0">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-semibold text-ink">{alertName(alert)}</h3>
+          <h3 className="text-base font-medium text-ink">{alertName(alert)}</h3>
           <Pill tone={acknowledged ? "info" : "err"}>{acknowledged ? "Acknowledged" : "Firing"}</Pill>
         </div>
         <p className="text-sm text-text">
@@ -106,7 +106,7 @@ function AlertList({ board, acknowledging, onAcknowledge }: AlertListProps) {
   return (
     <div className="flex flex-col">
       {board.alerts.length === 0 && board.cluster.length === 0 ? (
-        <p className="px-4 pt-4 text-sm font-semibold text-ink">No alerts are firing.</p>
+        <p className="px-6 text-base text-ink">No alerts are firing.</p>
       ) : board.alerts.length === 0 ? null : (
         <ul aria-label="Firing alerts">
           {board.alerts.map((alert) => (
@@ -127,9 +127,9 @@ function AlertList({ board, acknowledging, onAcknowledge }: AlertListProps) {
         </ul>
       )}
       {board.cluster_problem === null ? null : (
-        <p className="px-4 pt-3 text-sm text-warn">{board.cluster_problem}</p>
+        <p className="px-6 pt-3 text-sm text-warn">{board.cluster_problem}</p>
       )}
-      <p className="px-4 py-3 text-xs text-muted">{lastChecked(board.checked_at)}</p>
+      <p className="px-6 pt-1.5 pb-4 text-sm text-muted">{lastChecked(board.checked_at)}</p>
     </div>
   );
 }

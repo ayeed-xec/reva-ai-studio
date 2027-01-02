@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
 use sqlx::{PgConnection, Row};
-use studio_plugin::Clock;
+use studio_plugin::{Clock, studio_date_time};
 use time::OffsetDateTime;
-use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 use crate::capacity::{self, Fit, Shape};
@@ -288,10 +287,9 @@ fn options_text(decision: &Decision) -> String {
     let named: Vec<String> = options
         .iter()
         .filter_map(|option| match option {
-            Alternative::OtherTime { starts_at } => starts_at
-                .format(&Rfc3339)
-                .ok()
-                .map(|at| format!("start at {at}")),
+            Alternative::OtherTime { starts_at } => {
+                Some(format!("start at {}", studio_date_time(*starts_at)))
+            }
             Alternative::LongerLab { minutes } => Some(format!("a {minutes} minute lab")),
             Alternative::SmallerGroups { students_per_share } => {
                 Some(format!("{students_per_share} students per share"))

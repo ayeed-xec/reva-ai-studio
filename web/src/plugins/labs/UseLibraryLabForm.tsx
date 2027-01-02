@@ -3,7 +3,6 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '../../ui/Button';
 import { Field, TextInput } from '../../ui/Field';
-import { Panel } from '../../ui/Panel';
 import { copyLibraryLab, type LibraryLabVersion } from './libraryApi';
 import { slugFromLibraryId, slugPattern } from './libraryLabels';
 
@@ -47,21 +46,21 @@ export function UseLibraryLabForm({ lab }: { lab: LibraryLabVersion }) {
 
   const reason = blockedReason();
   return (
-    <Panel title="Use this lab">
-      <form aria-label="Use this lab" onSubmit={submit} className="flex flex-col gap-3">
-        <p className="text-sm text-text">
+      <form aria-label="Use this lab" onSubmit={submit} className="flex flex-col gap-4">
+        <h2 className="text-md font-medium tracking-tight text-ink">Use this lab</h2>
+        <p className="text-sm text-muted">
           This makes your own copy as version 1. Students get the starter notebook; the solution and checks stay with
-          you and grading. You can edit it and publish it to a batch as usual.
+          you.
         </p>
         {lab.version === lab.latest_version ? null : (
           <p className="text-sm text-muted">
             {`You are copying library version ${String(lab.version)}. The newest is version ${String(lab.latest_version)}.`}
           </p>
         )}
-        <div className="grid gap-3 sm:grid-cols-[12rem_1fr]">
+        <div className="flex flex-col gap-4">
           <Field
             label="Lab code"
-            hint="A short code your students will see, 1 to 40 letters, digits or hyphens."
+            hint="Students see it. Letters, digits or hyphens."
             error={slugProblem}
           >
             {(control) => (
@@ -104,6 +103,5 @@ export function UseLibraryLabForm({ lab }: { lab: LibraryLabVersion }) {
           </Button>
         </div>
       </form>
-    </Panel>
   );
 }

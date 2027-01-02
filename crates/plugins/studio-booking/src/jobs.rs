@@ -38,16 +38,22 @@ pub fn handlers(desk: &Arc<Desk>) -> Vec<JobHandler> {
     let clock_desk = Arc::clone(desk);
     let reconcile_desk = Arc::clone(desk);
     let cards_desk = Arc::clone(desk);
+    let lends_cards = desk.cards.is_some();
+    let tend_cards = JobHandler::new(move |_: TendCards, state: PluginState| {
+        let desk = Arc::clone(&cards_desk);
+        async move {
+            let changed = cards::tend(&desk, state.db.pool(), state.clock.now()).await?;
+            tracing::info!(?changed, "GPU cards tended");
+            Ok::<(), BookingError>(())
+        }
+    })
+    .also_while_off();
     vec![
-        JobHandler::new(move |_: TendCards, state: PluginState| {
-            let desk = Arc::clone(&cards_desk);
-            async move {
-                let changed = cards::tend(&desk, state.db.pool(), state.clock.now()).await?;
-                tracing::info!(?changed, "GPU cards tended");
-                Ok::<(), BookingError>(())
-            }
-        })
-        .also_while_off(),
+        if lends_cards {
+            tend_cards.every_minute()
+        } else {
+            tend_cards
+        },
         JobHandler::new(move |_: ApplyTimeRules, state: PluginState| {
             let desk = Arc::clone(&clock_desk);
             async move {
@@ -57,7 +63,8 @@ pub fn handlers(desk: &Arc<Desk>) -> Vec<JobHandler> {
                 Ok::<(), BookingError>(())
             }
         })
-        .also_while_off(),
+        .also_while_off()
+        .every_minute(),
         JobHandler::new(move |_: Reconcile, state: PluginState| {
             let desk = Arc::clone(&reconcile_desk);
             async move {
@@ -68,6 +75,7 @@ pub fn handlers(desk: &Arc<Desk>) -> Vec<JobHandler> {
                 );
                 Ok::<(), BookingError>(())
             }
-        }),
+        })
+        .every_minute(),
     ]
 }

@@ -161,13 +161,13 @@ describe("everyone's access keys", () => {
     const row = within(table).getByRole('row', { name: /opencode on my laptop/ });
     expect(row).toHaveTextContent('Ananya Rao');
     expect(row).toHaveTextContent('ananya.rao@reva.example');
-    expect(within(row).getByRole('cell', { name: 'Student' })).toBeInTheDocument();
-    expect(within(row).getByRole('cell', { name: '1 Dec 2026' })).toBeInTheDocument();
+    expect(within(row).getByText('Student')).toBeInTheDocument();
+    expect(within(row).getByText('Created 1 Dec 2026')).toBeInTheDocument();
     expect(within(row).getByRole('cell', { name: '4 Dec 2026' })).toBeInTheDocument();
-    expect(within(row).getByRole('cell', { name: '1 Mar 2027' })).toBeInTheDocument();
-    expect(within(row).getByRole('cell', { name: '420' })).toBeInTheDocument();
-    expect(within(row).getByRole('cell', { name: '1,20,000' })).toBeInTheDocument();
-    expect(within(row).getByRole('cell', { name: 'Working' })).toBeInTheDocument();
+    expect(within(row).getByText('Until 1 Mar 2027')).toBeInTheDocument();
+    expect(within(row).getByText('420 requests')).toBeInTheDocument();
+    expect(within(row).getByText('1,20,000')).toBeInTheDocument();
+    expect(within(row).getByText('Working')).toBeInTheDocument();
     expect(within(table).queryByText('Shared in a repository')).not.toBeInTheDocument();
     expect(served.asked).toEqual(['active']);
   });
@@ -244,7 +244,7 @@ describe("everyone's access keys", () => {
     expect(within(table).getByText('Account disabled')).toBeInTheDocument();
     const row = within(table).getByRole('row', { name: /Old script/ });
     expect(row).toHaveTextContent('Someone no longer in the studio');
-    expect(within(row).getByRole('cell', { name: 'No role' })).toBeInTheDocument();
+    expect(within(row).getByText('No role')).toBeInTheDocument();
   });
 
   it('turns_a_student_away', async () => {
@@ -435,8 +435,9 @@ describe('access key usage in reports', () => {
         });
       }),
     );
-    renderStudio({ plugins, nav: adminNav, path: usagePath });
+    const { user } = renderStudio({ plugins, nav: adminNav, path: usagePath });
 
+    await user.click(await screen.findByRole('tab', { name: 'Access keys' }));
     const byKey = await screen.findByRole('table', { name: 'Tokens by access key' });
     const keyRow = within(byKey).getByRole('row', { name: /opencode on my laptop/ });
     expect(keyRow).toHaveTextContent('Ananya Rao');
@@ -459,8 +460,9 @@ describe('access key usage in reports', () => {
       http.get('*/api/gateway/usage/report', () => HttpResponse.json(report)),
       http.get('*/api/people/cohorts', () => HttpResponse.json({ cohorts: [] })),
     );
-    renderStudio({ plugins, nav: adminNav, path: usagePath });
+    const { user } = renderStudio({ plugins, nav: adminNav, path: usagePath });
 
+    await user.click(await screen.findByRole('tab', { name: 'Access keys' }));
     expect(await screen.findAllByText('No access key was used in this range.')).toHaveLength(2);
   });
 });
