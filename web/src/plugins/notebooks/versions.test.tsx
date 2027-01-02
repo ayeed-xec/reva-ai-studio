@@ -306,8 +306,10 @@ describe('notebook versions', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Start' }));
     expect(await screen.findByTitle('Notebook for Arrays with NumPy')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save version' })).not.toBeInTheDocument();
-    const table = screen.getByRole('list', { name: /Saved versions of your notebook/ });
+    await user.click(screen.getByRole('button', { name: 'More notebook actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Save version' })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('menuitem', { name: 'Earlier versions' }));
+    const table = await screen.findByRole('list', { name: /Saved versions of your notebook/ });
     expect(within(table).getAllByRole('button', { name: /^Restore/ })[0]).toBeDisabled();
   });
 });

@@ -1,8 +1,11 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
-import { MenuButton } from '../../ui/Menu';
+import type { MachineChoice } from './api';
 import { goToCell, headings, run, saveState, type Heading, type SaveState } from './jupyter';
+import { Cells } from './story/ComputeChip';
+import { DockBar, Key, PythonLine, RunAllKey } from './story/Dock';
+import type { PythonState } from './story/useStory';
 
 const WATCH_MS = 1000;
 
@@ -42,63 +45,65 @@ export function useSaveWatch(frame: RefObject<HTMLIFrameElement | null>, active:
   return line;
 }
 
-const COMMANDS = [
-  { label: 'Run cell', command: 'notebook:run-cell-and-select-next' },
-  { label: 'Run all', command: 'notebook:run-all-cells' },
-  { label: 'Interrupt', command: 'notebook:interrupt-kernel' },
-  { label: 'Restart', command: 'notebook:restart-kernel' },
-  { label: '+ Code', command: 'reva:add-code-cell' },
-  { label: '+ Text', command: 'reva:add-text-cell' },
-] as const;
-
-interface CommandBarProps {
-  frame: RefObject<HTMLIFrameElement | null>;
-  disabled: boolean;
-  onSave: () => void;
-  onDownload: (as: 'ipynb' | 'py') => void;
-  onShortcuts: () => void;
+interface MachineChipProps {
+  choice: MachineChoice;
+  busy: boolean;
+  onPress: () => void;
 }
 
-export function CommandBar({ frame, disabled, onSave, onDownload, onShortcuts }: CommandBarProps) {
+export function MachineChip({ choice, busy, onPress }: MachineChipProps) {
+  const gpu = choice.kind === 'gpu';
+  const name = gpu ? (choice.gpu_gb === null ? 'GPU' : `GPU, ${String(choice.gpu_gb)} GB`) : 'CPU';
   return (
-    <div role="toolbar" aria-label="Notebook" className="flex flex-wrap items-center gap-1.5">
-      {COMMANDS.map(({ label, command }) => (
-        <Button
-          key={command}
-          disabled={disabled}
-          onClick={() => {
-            void run(frame.current, command).catch(() => false);
-          }}
-        >
-          {label}
-        </Button>
-      ))}
-      <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
-      <MenuButton
-        label="More"
-        accessibleName="More notebook actions"
-        disabled={disabled}
-        align="start"
-        items={[
-          { label: 'Save', onSelect: onSave },
-          {
-            label: 'Download .ipynb',
-            onSelect: () => {
-              onDownload('ipynb');
-            },
-          },
-          {
-            label: 'Download .py',
-            onSelect: () => {
-              onDownload('py');
-            },
-          },
-        ]}
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={`Machine: ${name}`}
+      title="Change machine"
+      onClick={onPress}
+      className="hidden h-9 items-center gap-2.5 rounded-pill bg-side pr-4 pl-3 text-sm font-medium whitespace-nowrap text-ink tabular-nums hover:bg-hover sm:flex"
+    >
+      <Cells gpu={gpu} busy={busy} />
+      {name}
+    </button>
+  );
+}
+
+interface NotebookDockProps {
+  frame: RefObject<HTMLIFrameElement | null>;
+  python: PythonState;
+  busy: boolean;
+  panel: boolean;
+  onPanel: () => void;
+}
+
+export function NotebookDock({ frame, python, busy, panel, onPanel }: NotebookDockProps) {
+  const send = (command: string) => () => {
+    void run(frame.current, command).catch(() => false);
+  };
+  const off = python !== 'ready';
+  return (
+    <DockBar>
+      <RunAllKey busy={busy} disabled={off} hint="Run every cell" onPress={send('notebook:run-all-cells')} />
+      <Key icon="plus" name="Add a code cell" disabled={off} onPress={send('reva:add-code-cell')}>
+        <span className="max-sm:hidden">Code</span>
+      </Key>
+      <Key icon="compose" name="Add a text cell" disabled={off} onPress={send('reva:add-text-cell')}>
+        <span className="max-sm:hidden">Text</span>
+      </Key>
+      <Key icon="stop" name="Stop" hint="Stop the cell that is running" disabled={!busy} onPress={send('notebook:interrupt-kernel')} />
+      <Key
+        icon="restart"
+        name="Restart"
+        hint="Clear Python's memory and start again"
+        disabled={python === 'starting'}
+        onPress={send('notebook:restart-kernel')}
       />
-      <Button variant="ghost" onClick={onShortcuts} aria-label="Keyboard shortcuts">
-        Shortcuts
-      </Button>
-    </div>
+      <Key icon="flask" name="Lab panel" hint="Show the lab, its data and Ask AI" pressed={panel} onPress={onPanel}>
+        <span className="max-sm:hidden">Lab</span>
+      </Key>
+      <PythonLine python={python} />
+    </DockBar>
   );
 }
 

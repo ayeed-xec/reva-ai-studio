@@ -1,28 +1,30 @@
+@import '~@fontsource-variable/geist/wght.css';
+@import '~@fontsource-variable/geist-mono/wght.css';
 @import '~@jupyterlab/theme-light-extension/style/variables.css';
 
 :root {
-  --jp-ui-font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
-  --jp-content-font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
-  --jp-code-font-family: 'JetBrains Mono', menlo, consolas, 'DejaVu Sans Mono', monospace;
-  --jp-ui-font-color0: #161922;
-  --jp-ui-font-color1: #1f2430;
-  --jp-ui-font-color2: #5b6472;
-  --jp-ui-font-color3: #5b6472;
-  --jp-content-font-color0: #161922;
-  --jp-content-font-color1: #1f2430;
-  --jp-content-font-color2: #5b6472;
-  --jp-content-font-color3: #5b6472;
+  --jp-ui-font-family: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
+  --jp-content-font-family: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', roboto, sans-serif;
+  --jp-code-font-family: 'Geist Mono Variable', menlo, consolas, 'DejaVu Sans Mono', monospace;
+  --jp-ui-font-color0: #1b1a17;
+  --jp-ui-font-color1: #2b2a26;
+  --jp-ui-font-color2: #66635b;
+  --jp-ui-font-color3: #66635b;
+  --jp-content-font-color0: #1b1a17;
+  --jp-content-font-color1: #2b2a26;
+  --jp-content-font-color2: #66635b;
+  --jp-content-font-color3: #66635b;
   --jp-content-link-color: #1e4f9c;
   --jp-border-radius: 6px;
-  --jp-border-color0: #d0d4db;
-  --jp-border-color1: #d0d4db;
-  --jp-border-color2: #e3e5ea;
-  --jp-border-color3: #eef0f3;
+  --jp-border-color0: #d5d2c7;
+  --jp-border-color1: #d5d2c7;
+  --jp-border-color2: #e7e5dd;
+  --jp-border-color3: #f1f0ea;
   --jp-layout-color0: #ffffff;
   --jp-layout-color1: #ffffff;
-  --jp-layout-color2: #f7f7f8;
-  --jp-layout-color3: #e3e5ea;
-  --jp-layout-color4: #d0d4db;
+  --jp-layout-color2: #f5f4f0;
+  --jp-layout-color3: #e7e5dd;
+  --jp-layout-color4: #d5d2c7;
   --jp-brand-color0: #9a3412;
   --jp-brand-color1: #c2410c;
   --jp-brand-color2: #f48120;
@@ -39,26 +41,39 @@
   --jp-success-color1: #1f7a45;
   --jp-info-color0: #1e4f9c;
   --jp-info-color1: #1e4f9c;
-  --jp-cell-editor-background: #f7f7f8;
-  --jp-cell-editor-border-color: #e3e5ea;
-  --jp-cell-editor-active-background: #ffffff;
-  --jp-cell-editor-active-border-color: #c2410c;
-  --jp-cell-prompt-not-active-font-color: #5b6472;
-  --jp-cell-inprompt-font-color: #5b6472;
-  --jp-cell-outprompt-font-color: #5b6472;
+  --jp-cell-editor-background: #f5f4f0;
+  --jp-cell-editor-border-color: transparent;
+  --jp-cell-editor-active-background: #f5f4f0;
+  --jp-cell-editor-active-border-color: transparent;
+  --jp-cell-prompt-not-active-font-color: #66635b;
+  --jp-cell-inprompt-font-color: #66635b;
+  --jp-cell-outprompt-font-color: #66635b;
   --jp-notebook-select-background: #fff1ea;
   --jp-notebook-multiselected-color: #fde2cf;
   --jp-toolbar-background: #ffffff;
-  --jp-toolbar-border-color: #e3e5ea;
+  --jp-toolbar-border-color: #e7e5dd;
   --jp-toolbar-box-shadow: none;
   --jp-toolbar-micro-height: 32px;
-  --jp-private-toolbar-height: 44px;
+  --jp-private-toolbar-height: 0px;
   --jp-input-active-border-color: #c2410c;
   --jp-input-active-box-shadow-color: rgb(194 65 12 / 25%);
   --jp-statusbar-height: 28px;
   --jp-rendermime-error-background: #fdeceb;
   --jp-private-menu-panel-height: 0px;
   --jp-private-menubar-height: 0px;
+  --jp-code-font-size: 13.5px;
+  --jp-code-line-height: 1.7;
+  --jp-content-font-size1: 16px;
+  --jp-content-line-height: 1.75;
+  --jp-mirror-editor-keyword-color: #1e4f9c;
+  --jp-mirror-editor-operator-color: #66635b;
+  --jp-mirror-editor-string-color: #1f7a45;
+  --jp-mirror-editor-number-color: #c2410c;
+  --jp-mirror-editor-comment-color: #66635b;
+  --jp-mirror-editor-def-color: #8a4b00;
+  --jp-mirror-editor-builtin-color: #1e4f9c;
+  --reva-cell: 0 0 0 1px rgb(40 36 24 / 7%), 0 1px 2px 0 rgb(40 36 24 / 4%), 0 8px 24px -12px rgb(40 36 24 / 12%);
+  --reva-cell-active: 0 0 0 1.5px rgb(40 36 24 / 22%), 0 16px 40px -16px rgb(40 36 24 / 24%);
 }
 
 .jp-ThemedContainer tt,
@@ -72,7 +87,7 @@
 }
 
 body {
-  background: #fafafb;
+  background: #ffffff;
 }
 
 #jp-menu-panel,
@@ -81,44 +96,83 @@ body {
 #jp-right-stack,
 .jp-SideBar,
 .jp-NotebookPanel-toolbar,
+.jp-Notebook-footer,
+.jp-cell-toolbar,
 .jp-Cell .jp-Collapser,
-.jp-Cell .jp-InputPrompt,
-.jp-Cell .jp-OutputPrompt {
+.jp-Cell .jp-OutputPrompt,
+.jp-MarkdownCell .jp-InputPrompt,
+.jp-RawCell .jp-InputPrompt {
   display: none !important;
 }
 
+.jp-LabShell,
+#jp-main-dock-panel,
 .jp-Notebook,
 .jp-NotebookPanel,
 .jp-MainAreaWidget {
-  background: #fafafb;
+  background: #ffffff;
+}
+
+#jp-top-panel,
+#jp-main-dock-panel,
+.jp-NotebookPanel {
+  border: 0 !important;
 }
 
 .jp-NotebookPanel-notebook {
-  padding: 16px 16px 120px;
+  top: 0 !important;
+  height: 100% !important;
+}
+
+.jp-NotebookPanel-notebook,
+.jp-NotebookPanel-notebook .jp-WindowedPanel-outer {
+  padding: 0;
+}
+
+.jp-NotebookPanel-notebook .jp-WindowedPanel-viewport {
+  box-sizing: border-box;
+  padding: 16px 24px 128px;
 }
 
 .jp-NotebookPanel-notebook .jp-Cell {
   position: relative;
-  max-width: 1080px;
-  margin: 0 auto 12px;
-  padding: 12px 16px 12px 52px;
-  border: 1px solid #e3e5ea;
-  border-radius: 8px;
+  max-width: 820px;
+  margin: 0 auto 20px;
+  padding: 6px;
+  border: 0;
+  border-radius: 20px;
   background: #ffffff;
-  box-shadow: 0 1px 2px 0 rgb(22 25 34 / 5%), 0 1px 3px 0 rgb(22 25 34 / 4%);
+  overflow: visible;
 }
 
-.jp-NotebookPanel-notebook .jp-MarkdownCell {
-  padding-left: 16px;
+.jp-NotebookPanel-notebook .jp-CodeCell,
+.jp-NotebookPanel-notebook .jp-RawCell,
+.jp-NotebookPanel-notebook .jp-MarkdownCell:not(.jp-mod-rendered) {
+  box-shadow: var(--reva-cell);
 }
 
-.jp-NotebookPanel-notebook .jp-Cell.jp-mod-active {
-  border-color: #d0d4db;
-  background: #ffffff;
+.jp-NotebookPanel-notebook .jp-CodeCell {
+  min-height: 74px;
+  padding-left: 54px;
 }
 
-.jp-NotebookPanel-notebook .jp-Cell.jp-mod-active.jp-mod-editMode {
-  border-color: #c2410c;
+.jp-NotebookPanel-notebook .jp-CodeCell.jp-mod-active,
+.jp-NotebookPanel-notebook .jp-RawCell.jp-mod-active,
+.jp-NotebookPanel-notebook .jp-MarkdownCell.jp-mod-active:not(.jp-mod-rendered) {
+  box-shadow: var(--reva-cell-active);
+}
+
+.jp-NotebookPanel-notebook.jp-mod-commandMode .jp-Cell.jp-mod-active:focus,
+.jp-NotebookPanel-notebook.jp-mod-commandMode .jp-Cell.jp-mod-active:focus-visible {
+  outline: none;
+  border-radius: 20px;
+  box-shadow: var(--reva-cell-active);
+}
+
+.jp-NotebookPanel-notebook .jp-MarkdownCell.jp-mod-active.jp-mod-rendered,
+.jp-NotebookPanel-notebook.jp-mod-commandMode .jp-MarkdownCell.jp-mod-active.jp-mod-rendered:focus,
+.jp-NotebookPanel-notebook.jp-mod-commandMode .jp-MarkdownCell.jp-mod-active.jp-mod-rendered:focus-visible {
+  box-shadow: 0 0 0 1px rgb(40 36 24 / 10%);
 }
 
 .jp-Notebook .jp-Cell.jp-mod-selected,
@@ -126,82 +180,190 @@ body {
   background: #ffffff;
 }
 
+.jp-Notebook .jp-Cell.jp-mod-multiSelected.jp-mod-selected {
+  background: #fff1ea;
+}
+
+.jp-Cell .jp-Cell-inputWrapper,
+.jp-Cell .jp-Cell-outputWrapper,
+.jp-Cell .jp-InputArea {
+  position: static;
+  margin: 0;
+}
+
 .jp-Cell .jp-InputArea-editor {
-  border: 1px solid #e3e5ea;
-  border-radius: 8px;
-  background: #f7f7f8;
+  border: 0;
+  border-radius: 15px;
+  background: #f5f4f0;
+  overflow: hidden;
+}
+
+.jp-Cell .jp-InputArea-editor .cm-editor {
+  padding: 10px 8px;
+  background: transparent;
+}
+
+.jp-CodeCell .jp-InputPrompt {
+  position: absolute;
+  top: 50px;
+  left: 0;
+  width: 54px;
+  min-width: 0;
+  padding: 0;
+  color: #66635b;
+  font: 400 11px/16px var(--jp-code-font-family);
+  letter-spacing: 0;
+  text-align: center;
+  opacity: 1;
 }
 
 .jp-Cell .jp-OutputArea {
-  margin-top: 8px;
+  margin: 0;
+  padding: 0 8px 0 10px;
 }
 
-.reva-run {
+.jp-Cell .jp-OutputArea-child:first-child {
+  padding-top: 12px;
+}
+
+.jp-Cell .jp-OutputArea-child:last-child {
+  padding-bottom: 10px;
+}
+
+.jp-Cell .jp-OutputArea-output {
+  padding: 0;
+  background: transparent;
+}
+
+.jp-Cell .jp-OutputArea-output[data-mime-type='application/vnd.jupyter.stderr'] {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fdeceb;
+}
+
+.jp-Cell .jp-OutputArea-output img {
+  max-width: 100%;
+  height: auto;
+}
+
+.jp-Cell .jp-OutputArea-output.jp-RenderedText pre .ansi-yellow-bg {
+  border-radius: 4px;
+  background: #ffe2b0;
+}
+
+.jp-MarkdownCell .jp-RenderedHTMLCommon {
+  max-width: 70ch;
+  padding: 0;
+  color: #2b2a26;
+}
+
+.jp-RenderedHTMLCommon h1,
+.jp-RenderedHTMLCommon h2,
+.jp-RenderedHTMLCommon h3,
+.jp-RenderedHTMLCommon h4 {
+  margin: 0 0 8px;
+  color: #1b1a17;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+
+.jp-RenderedHTMLCommon h1 {
+  font-size: 34px;
+}
+
+.jp-RenderedHTMLCommon h2 {
+  font-size: 24px;
+}
+
+.jp-RenderedHTMLCommon h3 {
+  font-size: 19px;
+}
+
+.jp-RenderedHTMLCommon .jp-InternalAnchorLink {
+  display: none;
+}
+
+.jp-RenderedHTMLCommon :not(pre) > code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #f5f4f0;
+  font-size: 0.88em;
+}
+
+.jp-Cell > .reva-run {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: 9px;
+  left: 9px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid #d0d4db;
+  width: 36px;
+  height: 36px;
+  border: 0;
   border-radius: 999px;
-  background: #ffffff;
-  color: #1f2430;
+  background: #1b1a17;
+  color: #ffffff;
   cursor: pointer;
+  transition: background-color 120ms;
 }
 
-.reva-run:hover {
-  border-color: #c2410c;
+.jp-Cell > .reva-run:hover {
   background: #c2410c;
-  color: #ffffff;
 }
 
 .reva-run svg {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
+  margin-left: 1px;
   fill: currentcolor;
 }
 
 .reva-cell-tools {
   position: absolute;
-  top: -14px;
+  top: 12px;
   right: 12px;
+  z-index: 2;
   display: flex;
   gap: 2px;
   padding: 2px;
-  border: 1px solid #e3e5ea;
-  border-radius: 8px;
+  border-radius: 999px;
   background: #ffffff;
-  box-shadow: 0 1px 2px 0 rgb(22 25 34 / 5%), 0 1px 3px 0 rgb(22 25 34 / 4%);
+  box-shadow: var(--reva-cell);
   opacity: 0;
+  pointer-events: none;
   transition: opacity 120ms;
-  z-index: 2;
 }
 
 .jp-Cell:hover > .reva-cell-tools,
-.jp-Cell.jp-mod-active > .reva-cell-tools,
 .reva-cell-tools:focus-within {
   opacity: 1;
+  pointer-events: auto;
 }
 
-.reva-cell-tools button {
+@media (hover: none) {
+  .jp-Cell.jp-mod-active > .reva-cell-tools {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.jp-Cell > .reva-cell-tools button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   background: transparent;
-  color: #5b6472;
+  color: #66635b;
   cursor: pointer;
 }
 
-.reva-cell-tools button:hover {
-  background: #eef0f3;
-  color: #161922;
+.jp-Cell > .reva-cell-tools button:hover {
+  background: #f1f0ea;
+  color: #1b1a17;
 }
 
 .reva-cell-tools svg {
@@ -209,7 +371,7 @@ body {
   height: 15px;
   fill: none;
   stroke: currentcolor;
-  stroke-width: 2;
+  stroke-width: 1.75;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -217,49 +379,92 @@ body {
 .reva-ask {
   display: flex;
   gap: 8px;
-  margin-top: 8px;
+  padding: 8px 10px 10px;
 }
 
-.reva-ask[hidden] {
+.reva-ask[hidden],
+.reva-exercise-note[hidden] {
   display: none;
 }
 
-.reva-ask button {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid #d0d4db;
-  border-radius: 8px;
+.jp-Cell > .reva-ask button,
+.jp-Cell > .reva-exercise-note button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
   background: #ffffff;
-  color: #161922;
+  box-shadow: 0 0 0 1px #d5d2c7;
+  color: #1b1a17;
   font: 500 13px var(--jp-ui-font-family);
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.reva-ask button:first-child {
-  border-color: #c2410c;
-  background: #c2410c;
-  color: #ffffff;
+.reva-ask button:hover,
+.reva-exercise-note button:hover {
+  background: #f1f0ea;
 }
 
-.reva-ask button:hover {
-  background: #eef0f3;
-}
-
-.reva-ask button:first-child:hover {
-  background: #9a3412;
-}
-
-.jp-ThemedContainer :focus-visible,
-.reva-run:focus-visible,
-.reva-cell-tools button:focus-visible,
-.reva-ask button:focus-visible {
+.jp-ThemedContainer button:focus-visible,
+.jp-ThemedContainer a:focus-visible {
   outline: 2px solid #c2410c;
   outline-offset: 2px;
 }
 
-.jp-Cell.reva-exercise { border-left: 4px solid var(--jp-warn-color1, #b26b00); background: var(--jp-warn-color3, #fff6e5); }
-.reva-exercise-banner { margin: 0 0 4px; padding: 2px 8px; font-size: 12px; font-weight: 600; color: var(--jp-warn-color0, #7a4a00); }
-.reva-exercise-note { display: flex; gap: 8px; align-items: center; margin: 4px 0 4px 64px; padding: 6px 10px; border-radius: 6px; background: var(--jp-warn-color3, #fff6e5); font-size: 13px; }
-.reva-exercise-note[hidden] { display: none; }
-.reva-exercise-note button { border: 1px solid currentColor; border-radius: 4px; background: transparent; padding: 1px 8px; cursor: pointer; }
-.jp-Cell.reva-exercise-failed:not(.reva-show-trace) .jp-OutputArea-output[data-mime-type="application/vnd.jupyter.stderr"] { display: none; }
+.jp-CodeCell.reva-exercise {
+  display: flex;
+  flex-direction: column;
+}
+
+.reva-exercise-banner {
+  display: flex;
+  order: -1;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 7px 8px 12px 6px;
+  color: #1b1a17;
+  font: 500 15px/24px var(--jp-ui-font-family);
+}
+
+.reva-exercise-banner::before {
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #fff1ea;
+  color: #c2410c;
+  font-size: 12px;
+  content: 'Your turn';
+}
+
+.reva-exercise-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 2px 8px 10px 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff3dc;
+  color: #8a4b00;
+  font: 400 14px/20px var(--jp-ui-font-family);
+}
+
+.jp-Cell.reva-exercise-failed:not(.reva-show-trace) .jp-OutputArea-output[data-mime-type='application/vnd.jupyter.stderr'] {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .jp-NotebookPanel-notebook .jp-WindowedPanel-viewport {
+    padding: 8px 12px 112px;
+  }
+
+  .jp-RenderedHTMLCommon h1 {
+    font-size: 27px;
+  }
+
+  .jp-RenderedHTMLCommon h2 {
+    font-size: 21px;
+  }
+}

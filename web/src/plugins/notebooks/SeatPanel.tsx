@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import { answerOf, studioApi } from '../../api/client';
 import type { components } from '../../api/schema';
-import { Button, ButtonLink } from '../../ui/Button';
+import { Button } from '../../ui/Button';
 import { formatDateTime } from '../../ui/formatDate';
 import { useToasts } from '../../ui/toasts';
 
@@ -87,8 +88,11 @@ export function SeatPanel({ lab, onSwitched }: SeatPanelProps) {
     return null;
   }
   const data = seat.data;
+  if (data.phase === 'none' && data.lab_ends_at === null && data.message === null) {
+    return null;
+  }
   return (
-    <section aria-label="GPU seat" className="flex flex-col gap-2 rounded-box border border-line bg-bg px-3 py-2 text-sm">
+    <section aria-label="GPU seat" className="flex flex-col gap-2 rounded-box bg-side px-4 py-3 text-sm">
       {data.message === null ? null : (
         <p role="alert" className="rounded-box bg-warn-bg px-3 py-2 text-warn">
           {data.message}
@@ -143,7 +147,10 @@ export function SeatPanel({ lab, onSwitched }: SeatPanelProps) {
       ) : null}
       {data.phase === 'active' ? null : (
         <p className="text-muted">
-          Need more GPU time? <ButtonLink to={data.practice_requests}>Send a practice request</ButtonLink>
+          Need more GPU time?{' '}
+          <Link to={data.practice_requests} className="text-action underline underline-offset-2">
+            Send a practice request
+          </Link>
         </p>
       )}
     </section>
@@ -159,8 +166,8 @@ interface SectionsProps {
 export function Sections({ sections, selected, onSelect }: SectionsProps) {
   return (
     <section aria-label="Experiments" className="flex flex-col gap-2 text-sm">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Experiments</h3>
-      <ol className="m-0 flex list-none flex-col gap-2 p-0">
+      <h3 className="text-sm font-semibold text-ink">Experiments</h3>
+      <ol className="-mx-3 my-0 flex list-none flex-col gap-1 p-0">
         {sections.map((section) => (
           <li key={section.experiment}>
             <button
@@ -169,8 +176,8 @@ export function Sections({ sections, selected, onSelect }: SectionsProps) {
               onClick={() => {
                 onSelect(section.experiment);
               }}
-              className={`w-full rounded-box border px-2 py-1 text-left ${
-                selected === section.experiment ? 'border-line-strong bg-hover' : 'border-line bg-bg'
+              className={`w-full rounded-box px-3 py-2 text-left ${
+                selected === section.experiment ? 'bg-side' : 'hover:bg-side'
               }`}
             >
               <span className="font-medium text-ink">{section.heading}</span>
@@ -178,7 +185,7 @@ export function Sections({ sections, selected, onSelect }: SectionsProps) {
               {section.aim === '' ? null : <span className="block text-muted">{section.aim}</span>}
             </button>
             {selected === section.experiment && section.instructions !== '' ? (
-              <p className="mt-1 whitespace-pre-wrap text-text">{section.instructions}</p>
+              <p className="mt-2 px-3 whitespace-pre-wrap text-text">{section.instructions}</p>
             ) : null}
           </li>
         ))}

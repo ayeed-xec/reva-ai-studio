@@ -22,12 +22,58 @@ interface KeyProps {
   children?: ReactNode;
 }
 
-function Key({ icon, name, hint = name, pressed, disabled = false, onPress, children }: KeyProps) {
+export function Key({ icon, name, hint = name, pressed, disabled = false, onPress, children }: KeyProps) {
   return (
     <button type="button" aria-label={name} aria-pressed={pressed} title={hint} disabled={disabled} className={key} onClick={onPress}>
       <Icon name={icon} />
       {children}
     </button>
+  );
+}
+
+export function DockBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-5 z-8 flex justify-center px-3">
+      <div role="toolbar" aria-label="Notebook" className="pointer-events-auto flex items-center gap-0.5 rounded-pill bg-ink p-1.5 shadow-dock">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+interface RunAllKeyProps {
+  busy: boolean;
+  disabled: boolean;
+  hint: string;
+  onPress: () => void;
+}
+
+export function RunAllKey({ busy, disabled, hint, onPress }: RunAllKeyProps) {
+  return (
+    <button
+      type="button"
+      title={hint}
+      aria-busy={busy}
+      className="flex h-10 items-center gap-2 rounded-pill bg-button pr-5 pl-4 text-sm font-medium whitespace-nowrap text-bg hover:bg-action focus-visible:outline-bg disabled:pointer-events-none disabled:bg-bg/12 disabled:text-bg/50"
+      disabled={disabled}
+      onClick={onPress}
+    >
+      {busy ? <Spinner className="size-4" /> : <Icon name="run" size={16} />}
+      Run all
+    </button>
+  );
+}
+
+export function PythonLine({ python }: { python: PythonState }) {
+  return (
+    <span role="status" className="flex items-center gap-2 px-2.5 text-sm whitespace-nowrap text-bg/60 max-sm:px-1.5">
+      {python === 'starting' ? (
+        <Spinner className="size-3" />
+      ) : (
+        <span aria-hidden="true" className={`size-2 rounded-pill ${python === 'ready' ? 'bg-live' : 'bg-brand'}`} />
+      )}
+      <span className="max-sm:sr-only">{pythonLabels[python]}</span>
+    </span>
   );
 }
 
@@ -45,55 +91,41 @@ interface DockProps {
 
 export function Dock({ python, busy, data, onData, onAdd, onRunAll, onRestart, onBack, onNext }: DockProps) {
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-5 z-10 flex justify-center px-3">
-      <div role="toolbar" aria-label="Notebook" className="pointer-events-auto flex items-center gap-0.5 rounded-pill bg-ink p-1.5 shadow-dock">
-        <Key
-          icon="back"
-          name="Previous part"
-          disabled={onBack === null}
-          onPress={() => {
-            onBack?.();
-          }}
-        />
-        <button
-          type="button"
-          title="Run every cell in this part"
-          aria-busy={busy}
-          className="flex h-10 items-center gap-2 rounded-pill bg-button pr-5 pl-4 text-sm font-medium whitespace-nowrap text-bg hover:bg-action focus-visible:outline-bg disabled:pointer-events-none disabled:bg-bg/12 disabled:text-bg/50"
-          disabled={onRunAll === null}
-          onClick={() => {
-            onRunAll?.();
-          }}
-        >
-          {busy ? <Spinner className="size-4" /> : <Icon name="run" size={16} />}
-          Run all
-        </button>
-        <Key icon="plus" name="Add a code cell" onPress={onAdd}>
-          <span className="max-sm:hidden">Code</span>
+    <DockBar>
+      <Key
+        icon="back"
+        name="Previous part"
+        disabled={onBack === null}
+        onPress={() => {
+          onBack?.();
+        }}
+      />
+      <RunAllKey
+        busy={busy}
+        disabled={onRunAll === null}
+        hint="Run every cell in this part"
+        onPress={() => {
+          onRunAll?.();
+        }}
+      />
+      <Key icon="plus" name="Add a code cell" onPress={onAdd}>
+        <span className="max-sm:hidden">Code</span>
+      </Key>
+      <Key icon="restart" name="Restart" hint="Clear Python's memory and start again" onPress={onRestart} />
+      {data === null ? null : (
+        <Key icon="dataset" name="Data" hint="Show the files and columns" pressed={data} onPress={onData}>
+          <span className="max-sm:hidden">Data</span>
         </Key>
-        <Key icon="restart" name="Restart" hint="Clear Python's memory and start again" onPress={onRestart} />
-        {data === null ? null : (
-          <Key icon="dataset" name="Data" hint="Show the files and columns" pressed={data} onPress={onData}>
-            <span className="max-sm:hidden">Data</span>
-          </Key>
-        )}
-        <span role="status" className="flex items-center gap-2 px-2.5 text-sm whitespace-nowrap text-bg/60 max-sm:px-1.5">
-          {python === 'starting' ? (
-            <Spinner className="size-3" />
-          ) : (
-            <span aria-hidden="true" className={`size-2 rounded-pill ${python === 'ready' ? 'bg-live' : 'bg-brand'}`} />
-          )}
-          <span className="max-sm:sr-only">{pythonLabels[python]}</span>
-        </span>
-        <Key
-          icon="next"
-          name="Next part"
-          disabled={onNext === null}
-          onPress={() => {
-            onNext?.();
-          }}
-        />
-      </div>
-    </div>
+      )}
+      <PythonLine python={python} />
+      <Key
+        icon="next"
+        name="Next part"
+        disabled={onNext === null}
+        onPress={() => {
+          onNext?.();
+        }}
+      />
+    </DockBar>
   );
 }

@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { cleanup, fireEvent, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShellNav } from '../../api/client';
 import { failApi, serveApi } from '../../mocks/handlers';
 import { server } from '../../mocks/server';
@@ -143,6 +143,7 @@ function serveStart(page: NotebookPage) {
 describe('notebook', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    vi.stubGlobal('innerWidth', 1440);
     server.use(
       serveApi(`/api/grading/my/assignments/${grading.assignment.assignment_id}`, grading),
       serveApi(`/api/notebooks/labs/${lab}/versions`, {
@@ -160,18 +161,38 @@ describe('notebook', () => {
     renderStudio({ plugins, nav: studentNav, path });
 
     expect(await screen.findByRole('heading', { name: 'Arrays with NumPy' })).toBeInTheDocument();
-    expect(screen.getByText(/from reva import ask/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Submit my work' })).toHaveAttribute(
-      'href',
-      '/grading/assignments/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a21',
-    );
+    expect(screen.getByRole('button', { name: 'Submit my work' })).toBeDisabled();
 
     const frame = await screen.findByTitle('Notebook for Arrays with NumPy');
     expect(frame).toHaveAttribute('src', yearOne.address);
-    expect(screen.getByRole('button', { name: 'More notebook actions' })).toHaveAttribute('aria-haspopup', 'menu');
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('status').some((item) => /Preparing your notebook|Starting Python/.test(item.textContent))).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'More notebook actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Upload a file instead' })).toHaveAttribute(
+      'href',
+      '/grading/assignments/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a21',
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Use AI in your code' }));
+    expect(screen.getByText(/from reva import ask/)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(jargon);
+  });
+
+  it('offers_to_open_a_notebook_again_when_it_is_slow_to_start', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      server.use(serveApi(`/api/notebooks/labs/${lab}`, yearOne), serveStart(yearOne));
+      renderStudio({ plugins, nav: studentNav, path });
+      const first = await screen.findByTitle('Notebook for Arrays with NumPy');
+      expect(screen.queryByRole('button', { name: 'Open it again' })).not.toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(26_000);
+      fireEvent.click(await screen.findByRole('button', { name: 'Open it again' }));
+
+      expect(screen.getByTitle('Notebook for Arrays with NumPy')).not.toBe(first);
+      expect(screen.queryByRole('button', { name: 'Open it again' })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says_plainly_when_browser_notebooks_are_not_set_up', async () => {
@@ -183,7 +204,7 @@ describe('notebook', () => {
   });
 
   it('says_a_lab_whose_datasets_are_too_large_needs_a_server_notebook', async () => {
-    server.use(serveApi(`/api/notebooks/labs/${lab}`, { ...yearOne, datasets_too_large: true }));
+    server.use(serveApi(`/api/notebooks/labs/${lab}`, { ...yearOne, datasets_too_large: true }), serveStart(yearOne));
     renderStudio({ plugins, nav: studentNav, path });
 
     expect(await screen.findByText(/needs a REVA server notebook; ask your faculty/)).toBeInTheDocument();
@@ -265,8 +286,7 @@ describe('notebook', () => {
     });
     fireEvent.load(frame);
 
-    expect(await screen.findByText(/Python is ready/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Upload a file instead' })).toBeInTheDocument();
+    expect(await screen.findByText('Python 3')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Submit my work' }));
 
     expect(await screen.findByText(/Submitted your saved notebook for Arrays with NumPy/)).toBeInTheDocument();
@@ -286,7 +306,7 @@ describe('notebook', () => {
     );
     renderStudio({ plugins, nav: studentNav, path });
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Machine: CPU (runs in your browser)' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Machine: CPU' }));
     const dialog = screen.getByRole('dialog', { name: 'Change machine' });
     expect(within(dialog).getByRole('radio', { name: 'CPU (runs in your browser)' })).toBeChecked();
     expect(within(dialog).getByRole('radio', { name: 'CPU server' })).toHaveAccessibleDescription(
@@ -306,7 +326,7 @@ describe('notebook', () => {
     expect(asked).toEqual([{ runtime: 'gpu', gpu_gb: 48 }]);
     cleanup();
     renderStudio({ plugins, nav: studentNav, path });
-    expect(await screen.findByRole('button', { name: 'Machine: GPU mig-3g.48gb' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Machine: GPU, 48 GB' })).toBeInTheDocument();
   });
 
   it('keeps_the_lab_setting_and_says_why_other_machines_are_closed', async () => {
@@ -321,7 +341,7 @@ describe('notebook', () => {
     );
     renderStudio({ plugins, nav: studentNav, path });
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Machine: CPU (runs in your browser)' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Machine: CPU' }));
     const dialog = screen.getByRole('dialog', { name: 'Change machine' });
     for (const name of ['CPU server', 'GPU']) {
       const closed = within(dialog).getByRole('radio', { name });
@@ -436,7 +456,7 @@ describe('notebook', () => {
       ),
     );
     renderStudio({ plugins, nav: studentNav, path });
-    await user.click(await screen.findByRole('tab', { name: 'Datasets' }));
+    await user.click(await screen.findByRole('tab', { name: 'Data' }));
 
     expect(await screen.findByText('datasets/maintenance/readings.csv')).toBeInTheDocument();
     expect(screen.getByText('2 KB')).toBeInTheDocument();

@@ -12,14 +12,14 @@ interface LabPanelProps {
 
 export function LabPanel({ objective, steps, assignment }: LabPanelProps) {
   return (
-    <div className="flex flex-col gap-4 text-sm">
+    <div className="flex flex-col gap-6 text-sm">
       <section aria-label="Objective" className="flex flex-col gap-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Objective</h3>
+        <h3 className="text-sm font-semibold text-ink">Objective</h3>
         <p className="text-text">{objective ?? 'Your faculty has not written an objective for this lab.'}</p>
       </section>
       {steps.length === 0 ? null : (
         <section aria-label="Steps" className="flex flex-col gap-1">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Steps</h3>
+          <h3 className="text-sm font-semibold text-ink">Steps</h3>
           <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-text">
             {steps.map((step, index) => (
               <li key={`${String(index)}-${step}`}>{step}</li>
@@ -76,7 +76,7 @@ function GradingFacts({ page }: { page: MyAssignment }) {
         <dd className="m-0 text-ink">{page.assignment.points_possible}</dd>
       </dl>
       <section aria-label="Latest result" aria-live="polite" className="flex flex-col gap-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Latest result</h3>
+        <h3 className="text-sm font-semibold text-ink">Latest result</h3>
         {latest === undefined ? (
           <p className="text-muted">You have not submitted yet. Press Submit my work when you are ready.</p>
         ) : (

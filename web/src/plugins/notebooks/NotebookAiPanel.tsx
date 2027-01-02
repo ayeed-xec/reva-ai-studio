@@ -137,6 +137,7 @@ export function NotebookAiPanel({ experiment, lab, code, lastError, accept, coun
         {ACTIONS.map(({ action, label }) => (
           <Button
             key={action}
+            size="sm"
             disabled={!allowed.has(action) || ask.isPending || (action === 'fix_error' && lastError === null)}
             onClick={() => {
               ask.mutate(action);
@@ -200,7 +201,7 @@ export function NotebookAiPanel({ experiment, lab, code, lastError, accept, coun
             saveAnswers.mutate();
           }}
         >
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Check your understanding</h3>
+          <h3 className="text-sm font-semibold text-ink">Check your understanding</h3>
           {questions.map((question, index) => (
             <label key={question} className="flex flex-col gap-1">
               <span>{question}</span>
