@@ -15,9 +15,10 @@ test('student signs in and sees the learning pages first, then every other page 
       'My grades',
       'Practice requests',
       'AI chat',
-      'My account',
       'AI models',
+      'My account',
     ]);
+    assert.deepEqual(menu.personal, []);
     assert.deepEqual(menu.advanced, []);
   });
 });
@@ -67,18 +68,20 @@ test('student asks for practice time within the weekly quota and is refused over
   await withPage(student(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'Practice requests' }).click();
     await page.getByRole('heading', { name: 'Practice requests', level: 1 }).waitFor();
-    await page.getByLabel('What for').selectOption('practice');
-    await page.getByLabel('Starts at').fill(localInput(first));
-    await page.getByLabel('Minutes').fill('45');
-    await page.getByLabel('Reason').fill('Journey: finish the GPU experiment');
-    await page.getByRole('button', { name: 'Request GPU time' }).click();
+    const form = page.getByRole('form', { name: 'Ask for GPU time' });
+    await form.getByRole('group', { name: 'What is it for?' }).getByText('Practice', { exact: true }).click();
+    await form.getByLabel('Starts at').fill(localInput(first));
+    await form.getByRole('group', { name: 'How long?' }).getByText('45 min', { exact: true }).click();
+    await form.getByLabel('Reason').fill('Journey: finish the GPU experiment');
+    await form.getByRole('button', { name: 'Request GPU time' }).click();
     const mine = page.getByRole('list', { name: 'My requests' });
-    await mine.getByText(/Practice on .*: (Waiting for approval|Confirmed)/).waitFor();
+    await mine.getByRole('listitem').filter({ hasText: 'Practice' }).filter({ hasText: /Waiting for approval|Confirmed/ }).waitFor();
 
-    await page.getByLabel('Starts at').fill(localInput(second));
-    await page.getByLabel('Minutes').fill('30');
-    await page.getByRole('button', { name: 'Request GPU time' }).click();
-    const refusal = page.getByRole('alert');
+    await form.getByLabel('Starts at').fill(localInput(second));
+    await form.getByRole('group', { name: 'How long?' }).getByText('30 min', { exact: true }).click();
+    await form.getByLabel('Reason').fill('Journey: one more try');
+    await form.getByRole('button', { name: 'Request GPU time' }).click();
+    const refusal = form.getByRole('alert');
     await refusal.waitFor();
     assert.match(await refusal.innerText(), /practice|week|limit|minutes/i);
     assert.equal(await mine.getByRole('listitem').count(), 1, 'the refused request is not stored');
@@ -195,7 +198,7 @@ test('student sees the released marks under My grades', async (t) => {
   await withPage(student(), t, async (page) => {
     await page.getByRole('navigation', { name: 'Studio' }).getByRole('link', { name: 'My grades' }).click();
     await page.getByRole('heading', { name: 'My grades', level: 1 }).waitFor();
-    const row = page.getByRole('row').filter({ hasText: labTitle });
+    const row = page.getByRole('list', { name: 'Graded assignments' }).getByRole('listitem').filter({ hasText: labTitle });
     await row.waitFor();
     assert.match(await row.innerText(), /2 \/ 2/);
   });

@@ -155,8 +155,13 @@ export async function menuOf(page) {
   const nav = page.getByRole('navigation', { name: 'Studio' });
   await nav.getByRole('link').first().waitFor();
   const main = await nav.getByRole('list').first().getByRole('link').allInnerTexts();
-  const advanced = await nav.getByRole('list', { name: 'Advanced' }).getByRole('link').allInnerTexts();
-  return { main: main.map((text) => text.trim()), advanced: advanced.map((text) => text.trim()) };
+  const group = async (name) => (await nav.getByRole('list', { name, exact: true }).getByRole('link').allInnerTexts()).map((text) => text.trim());
+  return {
+    main: main.map((text) => text.trim()),
+    teaching: await group('Teaching'),
+    personal: await group('Personal'),
+    advanced: await group('Advanced'),
+  };
 }
 
 export function localInput(date) {
@@ -173,7 +178,7 @@ export function daysAhead(days, hourIst, minute = 0) {
 
 export async function findInWeeks(page, locator, weeks = 3) {
   for (let week = 0; week <= weeks; week += 1) {
-    const heading = page.getByRole('heading', { name: /^Week of / });
+    const heading = page.locator('h2[aria-live="polite"]');
     await heading.waitFor();
     const shown = await heading.innerText();
     try {
@@ -183,9 +188,7 @@ export async function findInWeeks(page, locator, weeks = 3) {
       await page.getByRole('button', { name: 'Next week' }).click();
       await page.waitForFunction(
         (before) =>
-          [...document.querySelectorAll('h2')].some(
-            (element) => element.textContent?.startsWith('Week of ') && element.textContent !== before,
-          ),
+          document.querySelector('h2[aria-live="polite"]')?.textContent !== before,
         shown,
       );
     }

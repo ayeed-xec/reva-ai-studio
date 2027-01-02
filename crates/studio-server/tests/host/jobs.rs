@@ -382,6 +382,48 @@ async fn a_job_stopped_on_its_last_attempt_is_given_up_and_its_owner_told() -> T
     Ok(())
 }
 
+#[tokio::test]
+async fn a_job_whose_owner_can_never_be_told_is_failed_after_a_few_tries() -> TestResult {
+    let host = host(vec![]).await?;
+    let told = Arc::new(AtomicU32::new(0));
+    let handler = {
+        let told = Arc::clone(&told);
+        JobHandler::new(|_job: SendReminder, _state| async { Ok::<(), String>(()) })
+            .on_last_failure(move |_job: SendReminder, _state| {
+                told.fetch_add(1, Ordering::SeqCst);
+                async { Err("the booking is gone") }
+            })
+    };
+    let runner = JobRunner::new(host.state.clone(), host.metrics.clone(), vec![handler]);
+    let id = host
+        .state
+        .jobs
+        .enqueue(
+            &SendReminder {
+                booking: "b-10".to_owned(),
+            },
+            &IdempotencyKey::new("reminder-b-10")?,
+        )
+        .await?;
+    sqlx::query("UPDATE jobs SET state = 'running', attempts = max_attempts, locked_until = $1")
+        .bind(host.state.clock.now() - Duration::minutes(1))
+        .execute(host.pool())
+        .await?;
+
+    let mut last = None;
+    for _ in 0..6 {
+        last = runner.tick().await?;
+        if last == Some(JobOutcome::Failed(id)) {
+            break;
+        }
+        host.clock.advance(Duration::minutes(15));
+    }
+
+    assert_eq!(last, Some(JobOutcome::Failed(id)));
+    assert_eq!(told.load(Ordering::SeqCst), 4);
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 struct Sweep {}
 

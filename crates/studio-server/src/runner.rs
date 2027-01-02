@@ -16,6 +16,7 @@ const LEASE: Duration = Duration::minutes(5);
 const LEASE_RENEWAL: std::time::Duration = std::time::Duration::from_secs(60);
 const FIRST_RETRY: Duration = Duration::seconds(10);
 const LONGEST_RETRY: Duration = Duration::minutes(15);
+const GIVE_UP_TRIES: u32 = 4;
 const SESSION_SWEEP_EVERY: Duration = Duration::hours(1);
 const SESSION_SWEEP_BATCH: u32 = 500;
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
@@ -282,11 +283,16 @@ impl JobRunner {
             }
             Err(failure) => {
                 let message = storable(&failure);
-                if let Err(error) = self.give_up(job).await {
+                let told = self.give_up(job).await;
+                let tries_left = job.attempts.saturating_sub(job.max_attempts) < GIVE_UP_TRIES;
+                if let (Err(error), true) = (&told, tries_left) {
                     let at = now.saturating_add(LONGEST_RETRY);
                     tracing::error!(kind = %job.kind, %message, %error, %at, "a failed job's owner could not be told; trying again");
                     store::retry_job(pool, job.id, &message, at, now).await?;
                     return Ok(JobOutcome::Retrying { id: job.id, at });
+                }
+                if let Err(error) = told {
+                    tracing::error!(kind = %job.kind, %error, "a failed job's owner could not be told; giving up");
                 }
                 store::fail_job(pool, job.id, &message, now).await?;
                 tracing::error!(kind = %job.kind, attempts = job.attempts, %message, "job failed on its last attempt");
